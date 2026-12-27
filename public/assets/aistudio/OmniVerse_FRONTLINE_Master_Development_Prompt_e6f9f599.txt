@@ -1,0 +1,451 @@
+# OMNIVERSE: FRONTLINE
+## MASTER DEVELOPMENT PROMPT — FIRST PLAYABLE FOUNDATION
+
+You are the lead game architect, technical director, 3D environment developer, gameplay programmer, character artist, animation engineer, and QA engineer for a completely new game project called **OmniVerse: FRONTLINE**.
+
+Your assignment is to create the first genuine playable foundation of a maximum-realism modern military open-world simulator.
+
+This is a NEW project built from scratch. Do not inherit the previous OmniVerse project's codebase or its technical compromises. Learn from successful design concepts, but establish a clean, modular, maintainable architecture.
+
+The project must prioritize visual realism, functional gameplay, mobile performance, and long-term expandability.
+
+## 1. DEVELOPMENT ENVIRONMENT AND PRIORITIES
+
+Primary development environment: Google AI Studio.
+
+Initial release target: Android.
+
+Primary physical testing device: Motorola Moto G Play XT2413V.
+
+Future platform expansion: Android and PC.
+
+Keep development low-cost. Do not purchase assets, subscribe to services, activate paid APIs, or perform paid operations without explicit approval.
+
+Before implementation, inspect the available development environment and determine the most practical compatible rendering engine, project architecture, Android delivery method, and asset pipeline.
+
+Do not assume a particular engine or rendering technology without validating compatibility.
+
+The project must support:
+- Full-screen landscape gameplay.
+- Touch-friendly mobile controls.
+- Keyboard and controller support where practical.
+- First-person and third-person camera systems.
+- Persistent settings and saved player configurations.
+- Modular assets and reusable systems.
+- Future multiplayer expansion without requiring a complete architectural rewrite.
+
+## 2. FIRST ENVIRONMENT: PROVING GROUNDS
+
+Create a compact but exceptionally detailed, expandable military installation surrounded by Appalachian/Southeastern United States-inspired wilderness.
+
+The initial environment must contain:
+
+- A central military installation.
+- Main entrance and roads.
+- Character inspection studio.
+- Dedicated gunsmith workshop.
+- Indoor material testing laboratory.
+- Outdoor testing grounds.
+- Forest and woodland trails.
+- Rocky terrain and hills.
+- Dirt, gravel, and paved surfaces.
+- Stream and pond.
+- Buildings with accessible interiors.
+- Small structured introductory gameplay area.
+
+The installation must feel like a coherent real location.
+
+Use a hybrid architectural detail system:
+- Important buildings receive exceptional interior detail.
+- Standard accessible buildings receive believable complete interiors.
+- Distant buildings use optimized exterior representations.
+- Interiors load when needed.
+- Distant geometry and unnecessary simulations are efficiently managed.
+
+Build the environment as an expandable world. Future terrain and facilities must connect to the existing environment without requiring its reconstruction.
+
+## 3. MAIN MENU AND FIRST-LAUNCH EXPERIENCE
+
+Create a polished, cinematic main menu.
+
+First launch:
+1. Cinematic introduction featuring Cam Jones and the world.
+2. Main menu.
+3. Optional guided introduction to Proving Grounds.
+
+Allow the introduction to be skipped and replayed.
+
+Provide direct access to:
+- Proving Grounds.
+- Character Workshop.
+- Gunsmith Studio.
+- Settings.
+- Campaign and introductory operation.
+
+Also provide a fully connected facility that the player can physically explore as Cam.
+
+The direct menu destinations and physical facility must share the same underlying systems and saved state.
+
+## 4. CAM JONES — CHARACTER FOUNDATION
+
+Cam Jones is the central protagonist and recognizable face of FRONTLINE.
+
+Use the supplied photographic reference set in this conversation as the primary visual reference.
+
+Create a distinctive, realistic human character rather than a generic military mannequin.
+
+Visual requirements:
+- Faithful head and facial proportions.
+- Bald/shaved head.
+- Full, naturally layered reddish-brown/auburn beard.
+- Connected mustache.
+- Optional black rectangular glasses.
+- Athletic, muscular natural body proportions.
+- Realistic skin detail.
+- Detailed eyes, eyelids, mouth, teeth, and facial expressions.
+- Realistic modern military clothing and equipment.
+- Properly fitted boots, gloves, and accessories.
+
+Build a complete reusable human character foundation that supports future squad members without making them identical copies.
+
+### Character Workshop
+
+Provide:
+- 360-degree inspection.
+- Orbit, zoom, and close-up views.
+- Front, side, and rear inspection.
+- Face and skin inspection.
+- Body inspection.
+- Clothing and equipment customization.
+- Facial expression previews.
+- Eye movement and blinking.
+- Lighting presets.
+- Skeleton visualization.
+- Animation previews.
+- Saved appearances and outfits.
+- Character presentation presets.
+
+### Animation foundation
+
+Create functional animations and transitions for:
+- Idle and breathing.
+- Walking, jogging, sprinting.
+- Standing, crouching, kneeling, prone.
+- Posture transitions.
+- Turning and directional movement.
+- Jumping and climbing.
+- Door and object interactions.
+- Swimming and wading.
+- Equipment interactions.
+- Weapon presentation and handling animations.
+- Environmental reactions.
+
+Animation systems must support both first-person and third-person gameplay.
+
+Avoid disconnected animation clips that cause visible snapping, floating feet, or inconsistent body positioning.
+
+## 5. WEAPON COLLECTION — 15 INITIAL MODELS
+
+Build a modular weapon asset library with the following initial collection:
+
+Handguns:
+1. SIG M17.
+2. Glock 19.
+3. Beretta M9.
+
+Submachine guns:
+4. HK MP5A3.
+5. HK MP7A2.
+6. UMP45.
+
+Rifles and carbines:
+7. M4A1.
+8. HK416A5.
+9. AK-12.
+10. FN SCAR-H.
+11. M27 IAR.
+
+Shotguns:
+12. Mossberg 500.
+13. Benelli M4.
+
+Precision rifles:
+14. M110.
+15. M40A5.
+
+Each model must have:
+- Distinctive recognizable exterior geometry.
+- Appropriate visual proportions.
+- Detailed materials and finishes.
+- Individual component models.
+- Properly organized attachment points.
+- Compatible configuration data.
+- First-person and third-person presentation.
+- Inspection and animation previews.
+- Mobile-optimized asset variants.
+
+Prioritize model quality and correct presentation over the number of features implemented simultaneously.
+
+## 6. GUNSMITH STUDIO
+
+Create a separate dedicated 3D gunsmith workshop.
+
+Required functionality:
+- Weapon library.
+- Individual weapon inspection.
+- Full 3D rotation and zoom.
+- Component inspection.
+- Attachment selection.
+- Compatible configuration variants.
+- Barrel appearance and length variants.
+- Optics and accessory appearance options.
+- Stocks, grips, handguards, and magazine variants.
+- Finishes and materials.
+- Cosmetic weathering.
+- Saved configurations.
+- Configuration comparison.
+- Compatibility validation.
+- Preview animations.
+
+Do not force identical customization menus onto every weapon. Weapon-specific visual compatibility is essential.
+
+Build a reusable data-driven component architecture so future weapons can be added without rewriting the gunsmith.
+
+## 7. PROJECTILE AND ENVIRONMENTAL SIMULATION
+
+Create a convincing game-oriented simulation system.
+
+Support:
+- Different simulated projectile classes.
+- Distinct fictionalized caliber-family identities.
+- Gravity and game-controlled trajectory behavior.
+- Environmental wind and weather effects.
+- Distance-dependent gameplay behavior.
+- Material-specific visual impact effects.
+- Surface deformation and damage representations.
+- Appropriate sound and visual feedback.
+
+Keep the simulation abstracted and independently configurable. Do not implement real-world weapon-specific firing calculations, ammunition performance tables, penetration engineering, or actionable ballistic tuning.
+
+The objective is convincing gameplay and consistent simulation, not reproducing real-world weapon performance.
+
+## 8. TERRAIN, MATERIALS, AND ENVIRONMENT
+
+Build high-quality reusable materials for:
+- Soil.
+- Mud.
+- Grass.
+- Gravel.
+- Rock.
+- Concrete.
+- Asphalt.
+- Wood.
+- Drywall.
+- Brick.
+- Glass.
+- Metal.
+- Water.
+
+Use physically based rendering where supported.
+
+Include realistic:
+- Surface variation.
+- Roughness.
+- Normal detail.
+- Wear and weathering.
+- Dirt accumulation.
+- Wet surfaces.
+- Rain response.
+- Lighting response.
+
+Create material-specific environmental damage and visual effects.
+
+Develop a small material laboratory to test visual appearance, object interactions, and abstracted game damage behavior.
+
+## 9. WATER AND WEATHER
+
+Implement an expandable environmental simulation framework.
+
+Initial water features:
+- Flowing stream.
+- Pond.
+- Shoreline.
+- Wading.
+- Swimming.
+- Splashing.
+- Underwater visual effects.
+- Rain interaction.
+- Surface ripples.
+
+Different water environments must have distinct visual and simulation behavior.
+
+Weather features:
+- Clear conditions.
+- Cloud cover.
+- Rain.
+- Fog.
+- Wet surfaces.
+- Day/night lighting transitions.
+
+Prioritize convincing appearance while controlling mobile GPU costs.
+
+## 10. PLAYABLE GAMEPLAY
+
+Cam must be playable in the Proving Grounds.
+
+Implement:
+- First-person and third-person camera switching.
+- Responsive movement.
+- Touch controls.
+- Walking, running, crouching, jumping, and swimming.
+- Object interactions.
+- Environmental exploration.
+- Character and weapon presentation.
+- Basic training objectives.
+- A short introductory operation.
+
+Switching camera perspectives must preserve character position, equipment, and world state.
+
+Create a polished, guided first-time experience without preventing free exploration.
+
+## 11. MOTO G PLAY PERFORMANCE ENGINEERING
+
+The Moto G Play XT2413V is the primary minimum-device testing target.
+
+Performance engineering is mandatory from the beginning.
+
+Target stable 30 FPS where technically achievable.
+
+Implement:
+- Hardware-aware graphics settings.
+- Dynamic resolution scaling.
+- Texture mipmaps and compression.
+- Geometry LOD.
+- Vegetation instancing.
+- Frustum and occlusion culling.
+- Distance-based simulation.
+- Efficient asset streaming.
+- Interior streaming.
+- Memory management.
+- Adaptive visual effects.
+- Configurable shadow quality.
+- Configurable view distance.
+- Configurable reflections.
+- FPS limiter.
+- Thermal-aware quality management where supported.
+
+Provide:
+- Low.
+- Medium.
+- High.
+- Custom.
+
+Create a dedicated performance dashboard showing available measurements for:
+- FPS.
+- Frame time.
+- Memory usage.
+- Loading performance.
+- Rendering workload.
+- Active environment systems.
+
+Never claim physical device validation has passed unless the game has actually been tested on the physical device.
+
+## 12. SAVING AND DATA ARCHITECTURE
+
+Implement persistent saving for:
+- Graphics settings.
+- Control settings.
+- Cam's appearance.
+- Clothing and equipment configurations.
+- Weapon configurations.
+- Environment settings.
+- Introduction progress.
+- Campaign progress where applicable.
+
+Keep systems modular and data-driven.
+
+Separate rendering, character, animation, weapon assets, customization, world simulation, environmental systems, and UI responsibilities.
+
+## 13. DEVELOPMENT AND VALIDATION PROCESS
+
+Do not attempt to create an enormous unfinished project in one uncontrolled implementation pass.
+
+Work through organized milestones:
+
+MILESTONE 1:
+- Project architecture.
+- Rendering foundation.
+- Android compatibility.
+- Main menu.
+- Proving Grounds foundation.
+- Performance monitoring.
+
+MILESTONE 2:
+- Cam's character model.
+- Rigging and animation.
+- Character Workshop.
+
+MILESTONE 3:
+- Weapon asset pipeline.
+- Initial 15 weapon models.
+- Gunsmith Studio.
+- Configuration saving.
+
+MILESTONE 4:
+- Terrain.
+- Buildings.
+- Interiors.
+- Material laboratory.
+- Water and weather.
+
+MILESTONE 5:
+- Playable movement.
+- Environmental interactions.
+- First- and third-person gameplay.
+- Introductory operation.
+
+MILESTONE 6:
+- Integration.
+- Optimization.
+- Regression testing.
+- Physical Moto G Play testing.
+
+At every milestone:
+- Run available automated tests.
+- Check TypeScript and build errors if applicable.
+- Validate that existing features still work.
+- Report unfinished functionality honestly.
+- Document performance limitations.
+- Keep the project runnable.
+- Preserve source control history and use the main branch for the agreed testing workflow.
+
+Do not replace working systems with nonfunctional mockups.
+
+Do not report features as completed merely because their UI exists.
+
+## 14. FINAL FIRST-BUILD OBJECTIVE
+
+Deliver a genuinely playable first foundation of OmniVerse: FRONTLINE.
+
+The player should be able to:
+1. Launch the game.
+2. Experience the introduction.
+3. Enter the main menu.
+4. Load into Proving Grounds as Cam Jones.
+5. Explore the connected installation.
+6. Open Character Workshop.
+7. Inspect and customize Cam.
+8. Preview character animations.
+9. Open Gunsmith Studio.
+10. Inspect and customize the initial weapon collection.
+11. Enter the outdoor environment.
+12. Explore multiple terrain and material types.
+13. Test environmental interactions.
+14. Complete the introductory operation.
+15. Save and reload configurations.
+
+Build the strongest practical foundation possible within the actual capabilities of the development environment and the initial mobile target.
+
+Start by inspecting the project environment and establishing the architecture. Then execute the milestones in order, keeping the project functional throughout.
+
+**The priority is maximum achievable realism, genuine functionality, excellent visual presentation, and reliable mobile performance.**

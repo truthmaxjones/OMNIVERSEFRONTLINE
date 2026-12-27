@@ -1,0 +1,6 @@
+{
+  "name": "OmniVerse: FRONTLINE",
+  "description": "First playable foundation of OmniVerse: FRONTLINE — a realistic modern military open-world simulator featuring the Appalachian Proving Grounds, Cam Jones Character Workshop, 15-weapon modular Gunsmith Studio, and mobile-optimized PBR rendering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
