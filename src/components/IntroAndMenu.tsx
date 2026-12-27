@@ -132,64 +132,252 @@ const FrontlineTitleLogo: React.FC<{ className?: string }> = ({ className = '' }
   </svg>
 );
 
+export type IntroPlaybackState =
+  | 'loading'
+  | 'playing'
+  | 'autoplay_blocked'
+  | 'ended'
+  | 'error';
+
 interface IntroOverlayProps {
   onComplete: () => void;
+  cinematicVolume?: number;
+  audioMuted?: boolean;
 }
 
-export const IntroOverlay: React.FC<IntroOverlayProps> = ({ onComplete }) => {
+export const IntroOverlay: React.FC<IntroOverlayProps> = ({
+  onComplete,
+  cinematicVolume = 0.85,
+  audioMuted = false,
+}) => {
   const { isFs, supported, toggle } = useFullscreenState();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const completedRef = useRef(false);
+  const wasPlayingBeforeHideRef = useRef(false);
+  const exitTimerRef = useRef<number | null>(null);
 
+  // Start muted for guaranteed cross-browser / Android WebView autoplay compliance;
+  // user can unmute immediately with one tap via the Sound toggle.
   const [muted, setMuted] = useState(true);
-  const [videoFailed, setVideoFailed] = useState(false);
+  const [playbackState, setPlaybackState] = useState<IntroPlaybackState>('loading');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [durationSec, setDurationSec] = useState(15.04);
   const [fadingOut, setFadingOut] = useState(false);
+  const [attemptId, setAttemptId] = useState(0);
+
+  const effectiveVolume = audioMuted ? 0 : Math.max(0, Math.min(1, cinematicVolume));
 
   const triggerSmoothExit = () => {
     if (completedRef.current) return;
     completedRef.current = true;
+    setPlaybackState('ended');
     setFadingOut(true);
-    window.setTimeout(() => {
+    const v = videoRef.current;
+    if (v) {
+      try {
+        v.pause();
+      } catch {
+        // Ignore pause errors during teardown
+      }
+    }
+    exitTimerRef.current = window.setTimeout(() => {
       onComplete();
-    }, 650);
+    }, 550);
   };
 
-  // Fallback 15-second timer if video cannot decode in headless/restricted environment
+  // Keep HTMLMediaElement volume & mute synchronized
   useEffect(() => {
-    if (!videoFailed) return;
-    const start = performance.now();
-    const id = window.setInterval(() => {
-      const sec = (performance.now() - start) / 1000;
-      setElapsedSec(sec);
-      setProgress(Math.min(1, sec / 15));
-      if (sec >= 13.9 && !fadingOut) {
+    const v = videoRef.current;
+    if (!v) return;
+    v.volume = effectiveVolume;
+    v.muted = muted || audioMuted;
+  }, [effectiveVolume, muted, audioMuted]);
+
+  // Explicit playback startup with autoplay-rejection handling & full cleanup
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+
+    completedRef.current = false;
+    setFadingOut(false);
+    setErrorMessage(null);
+    setPlaybackState('loading');
+    setProgress(0);
+    setElapsedSec(0);
+
+    let cancelled = false;
+    v.muted = muted || audioMuted;
+    v.volume = effectiveVolume;
+    v.currentTime = 0;
+
+    const tryStartPlayback = () => {
+      if (cancelled || completedRef.current) return;
+      const playPromise = v.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            if (!cancelled && !completedRef.current) {
+              setPlaybackState('playing');
+            }
+          })
+          .catch((err: unknown) => {
+            if (cancelled || completedRef.current) return;
+            const errName =
+              err && typeof err === 'object' && 'name' in err
+                ? String((err as { name: string }).name)
+                : '';
+            if (errName === 'NotAllowedError' || errName === 'AbortError') {
+              // Autoplay blocked by browser/WebView policy -> show explicit Tap to Play CTA
+              setPlaybackState('autoplay_blocked');
+            } else {
+              setErrorMessage('Video decoder could not start playback.');
+              setPlaybackState('error');
+            }
+          });
+      }
+    };
+
+    const onLoadedMetadata = () => {
+      if (cancelled) return;
+      if (v.duration && Number.isFinite(v.duration) && v.duration > 0) {
+        setDurationSec(v.duration);
+      }
+    };
+
+    const onCanPlay = () => {
+      if (cancelled || completedRef.current) return;
+      if (v.paused) {
+        tryStartPlayback();
+      }
+    };
+
+    const onPlaying = () => {
+      if (!cancelled && !completedRef.current) {
+        setPlaybackState('playing');
+      }
+    };
+
+    const onEnded = () => {
+      if (!cancelled && !completedRef.current) {
+        setProgress(1);
         triggerSmoothExit();
       }
-    }, 100);
-    return () => window.clearInterval(id);
-  }, [videoFailed, fadingOut]);
+    };
+
+    const onMediaError = () => {
+      if (cancelled || completedRef.current) return;
+      const code = v.error?.code;
+      const reason =
+        code === 1
+          ? 'Playback was aborted before loading completed.'
+          : code === 2
+            ? 'Network error while fetching the opening cinematic.'
+            : code === 3
+              ? 'Media decoding failed on this device.'
+              : code === 4
+                ? 'Opening video format is not supported by this browser.'
+                : 'Opening cinematic could not be played.';
+      setErrorMessage(reason);
+      setPlaybackState('error');
+    };
+
+    const onVisibilityChange = () => {
+      if (completedRef.current) return;
+      if (document.hidden) {
+        wasPlayingBeforeHideRef.current = !v.paused;
+        v.pause();
+      } else if (wasPlayingBeforeHideRef.current) {
+        wasPlayingBeforeHideRef.current = false;
+        tryStartPlayback();
+      }
+    };
+
+    v.addEventListener('loadedmetadata', onLoadedMetadata);
+    v.addEventListener('canplay', onCanPlay);
+    v.addEventListener('playing', onPlaying);
+    v.addEventListener('ended', onEnded);
+    v.addEventListener('error', onMediaError);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    // Kick off load & immediate play attempt
+    if (v.readyState >= 2) {
+      tryStartPlayback();
+    } else {
+      v.load();
+      tryStartPlayback();
+    }
+
+    return () => {
+      cancelled = true;
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      v.removeEventListener('loadedmetadata', onLoadedMetadata);
+      v.removeEventListener('canplay', onCanPlay);
+      v.removeEventListener('playing', onPlaying);
+      v.removeEventListener('ended', onEnded);
+      v.removeEventListener('error', onMediaError);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      try {
+        v.pause();
+      } catch {
+        // Ignore teardown pause error
+      }
+    };
+  }, [attemptId]);
 
   const handleTimeUpdate = () => {
     const v = videoRef.current;
-    if (!v || !v.duration || Number.isNaN(v.duration)) return;
+    if (!v || !v.duration || Number.isNaN(v.duration) || v.duration <= 0) return;
     const cur = v.currentTime;
     setElapsedSec(cur);
+    setDurationSec(v.duration);
     setProgress(Math.min(1, cur / v.duration));
-    // Initiate smooth 1-second cross-fade right before final frame so transition into 3D Menu is seamless
-    if (cur >= v.duration - 0.9 && !completedRef.current) {
+    // Initiate smooth fade-out right before the final frame of genuine playback
+    if (cur >= v.duration - 0.55 && !completedRef.current) {
       triggerSmoothExit();
     }
+  };
+
+  const handleManualPlay = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    // User gesture allows unmuted audio if global audio isn't muted
+    const shouldMute = audioMuted;
+    setMuted(shouldMute);
+    v.muted = shouldMute;
+    v.volume = effectiveVolume;
+    const p = v.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        setPlaybackState('playing');
+      }).catch(() => {
+        // Fallback to muted play if audio output device is unavailable
+        setMuted(true);
+        v.muted = true;
+        void v.play().then(() => setPlaybackState('playing')).catch(() => {
+          setErrorMessage('Browser blocked media playback.');
+          setPlaybackState('error');
+        });
+      });
+    }
+  };
+
+  const handleRetryVideo = () => {
+    setAttemptId((n) => n + 1);
   };
 
   const toggleSound = () => {
     const next = !muted;
     setMuted(next);
     if (videoRef.current) {
-      videoRef.current.muted = next;
-      if (!next && videoRef.current.paused) {
-        void videoRef.current.play().catch(() => {});
+      videoRef.current.muted = next || audioMuted;
+      videoRef.current.volume = effectiveVolume;
+      if (!next && videoRef.current.paused && playbackState !== 'error') {
+        void videoRef.current.play().then(() => setPlaybackState('playing')).catch(() => {});
       }
     }
   };
@@ -207,55 +395,141 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({ onComplete }) => {
   return (
     <div
       data-testid="intro-overlay"
-      className={`fixed inset-0 z-30 safe-area-inset transition-opacity duration-700 ${
+      data-playback-state={playbackState}
+      data-video-src={INTRO_VIDEO_URL}
+      className={`fixed inset-0 z-30 safe-area-inset transition-opacity duration-500 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* Full-bleed 15-second Cinematic Opening Video (falls back cleanly to live 3D flyover if unavailable) */}
-      {!videoFailed && (
-        <video
-          ref={videoRef}
-          src={INTRO_VIDEO_URL}
-          autoPlay
-          playsInline
-          muted={muted}
-          preload="auto"
-          onTimeUpdate={handleTimeUpdate}
-          onEnded={triggerSmoothExit}
-          onError={() => setVideoFailed(true)}
-          className="fixed inset-0 w-full h-full object-cover bg-[#0b0e11]"
-        />
-      )}
+      {/* Full-bleed 15-second Cinematic Opening Video */}
+      <video
+        ref={videoRef}
+        data-testid="intro-video"
+        src={INTRO_VIDEO_URL}
+        playsInline
+        muted={muted || audioMuted}
+        preload="auto"
+        onTimeUpdate={handleTimeUpdate}
+        className={`fixed inset-0 w-full h-full object-cover bg-[#0b0e11] transition-opacity duration-300 ${
+          playbackState === 'error' ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
+      />
 
       {/* Subtle cinema letterbox edge vignette */}
       <div
         className="fixed inset-0 pointer-events-none"
         style={{
           background:
-            'linear-gradient(180deg, rgba(8,10,12,0.52) 0%, rgba(8,10,12,0) 18%, rgba(8,10,12,0) 76%, rgba(8,10,12,0.78) 100%)',
+            'linear-gradient(180deg, rgba(8,10,12,0.56) 0%, rgba(8,10,12,0) 18%, rgba(8,10,12,0) 76%, rgba(8,10,12,0.82) 100%)',
         }}
       />
 
-      {/* Minimalist Top Bar: Audio + Fullscreen + Skip Intro */}
+      {/* Explicit Tap-to-Play Overlay when browser/WebView blocks autoplay */}
+      {playbackState === 'autoplay_blocked' && (
+        <div
+          data-testid="intro-autoplay-blocked"
+          className="fixed inset-0 z-20 flex items-center justify-center bg-[#090d10]/72 p-4"
+        >
+          <div className="max-w-md w-full bg-[#11161a]/95 border border-[#d4a84f]/55 p-6 text-center shadow-2xl">
+            <FrontlineTitleLogo className="w-[240px] mx-auto mb-3" />
+            <p className="text-xs text-[#c7cdd1] mb-4">
+              Autoplay was paused by your browser. Tap below to start the 15-second opening cinematic with audio.
+            </p>
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                data-testid="intro-tap-to-play"
+                onClick={handleManualPlay}
+                className="h-10 px-5 bg-[#c9963b] hover:bg-[#dca94b] text-[#101416] text-xs font-bold tracking-wider uppercase flex items-center gap-2 cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Play Cinematic</span>
+              </button>
+              <button
+                type="button"
+                onClick={triggerSmoothExit}
+                className="h-10 px-4 bg-[#1a2228] hover:bg-[#253038] border border-[#b8a98a]/35 text-xs font-semibold tracking-wider uppercase text-[#ece8df] cursor-pointer"
+              >
+                Main Menu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Honest Error Fallback (NEVER pretends the video played with a fake 15s timer) */}
+      {playbackState === 'error' && (
+        <div
+          data-testid="intro-video-error"
+          className="fixed inset-0 z-20 flex items-center justify-center bg-[#090d10]/82 p-4"
+        >
+          <div className="max-w-md w-full bg-[#11161a]/95 border border-[#c85a3a]/60 p-6 text-center shadow-2xl">
+            <FrontlineTitleLogo className="w-[240px] mx-auto mb-3" />
+            <div className="font-mono-tabular text-[11px] uppercase tracking-[0.2em] text-[#e08b6f] mb-2">
+              Cinematic Playback Unavailable
+            </div>
+            <p className="text-xs text-[#c7cdd1] mb-5">
+              {errorMessage ?? 'The opening cinematic file could not be played on this device.'}
+            </p>
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                data-testid="intro-retry-btn"
+                onClick={handleRetryVideo}
+                className="h-10 px-4 bg-[#1a2228] hover:bg-[#253038] border border-[#b8a98a]/40 text-xs font-semibold tracking-wider uppercase text-[#ece8df] flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Retry Video</span>
+              </button>
+              <button
+                type="button"
+                data-testid="intro-continue-btn"
+                onClick={triggerSmoothExit}
+                className="h-10 px-5 bg-[#c9963b] hover:bg-[#dca94b] text-[#101416] text-xs font-bold tracking-wider uppercase flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Continue to Menu</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Minimalist Top Bar: Chapter Caption + Sound + Replay + Fullscreen + Skip Intro */}
       <div className="relative z-10 flex items-start justify-between p-4 sm:p-6">
-        <div className="bg-[#0b0f12]/72 border-l-2 border-[#d4a84f] px-3 py-1.5">
+        <div className="bg-[#0b0f12]/78 border-l-2 border-[#d4a84f] px-3 py-1.5">
           <div className="font-mono-tabular text-[10px] sm:text-[11px] tracking-[0.2em] text-[#e2b458]">
-            {chapterCaption}
+            {playbackState === 'loading' ? 'LOADING OPENING CINEMATIC…' : chapterCaption}
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          {!videoFailed && (
+          {playbackState !== 'error' && (
             <button
               type="button"
+              data-testid="intro-sound-btn"
               onClick={toggleSound}
               aria-label={muted ? 'Unmute Intro Audio' : 'Mute Intro Audio'}
               className="h-9 px-3 bg-[#101518]/85 hover:bg-[#1c2429] border border-[#b8a98a]/35 text-xs text-[#ece8df] flex items-center gap-1.5 cursor-pointer"
             >
-              {muted ? <VolumeX className="w-3.5 h-3.5 text-[#d4a84f]" /> : <Volume2 className="w-3.5 h-3.5 text-[#7ec4a7]" />}
-              <span className="hidden sm:inline">{muted ? 'Sound Off' : 'Sound On'}</span>
+              {muted || audioMuted ? (
+                <VolumeX className="w-3.5 h-3.5 text-[#d4a84f]" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 text-[#7ec4a7]" />
+              )}
+              <span className="hidden sm:inline">{muted || audioMuted ? 'Tap for Sound' : 'Sound On'}</span>
             </button>
           )}
+          <button
+            type="button"
+            data-testid="intro-replay-btn"
+            onClick={handleRetryVideo}
+            aria-label="Replay Intro"
+            className="w-9 h-9 bg-[#101518]/85 hover:bg-[#1c2429] border border-[#b8a98a]/35 text-[#ece8df] flex items-center justify-center cursor-pointer"
+            title="Restart Cinematic"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
           {supported && (
             <button
               type="button"
@@ -281,7 +555,7 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({ onComplete }) => {
       <div className="fixed inset-x-0 bottom-0 z-10 px-4 sm:px-8 pb-4 sm:pb-6 flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-4">
           <div className="font-mono-tabular text-[11px] tracking-[0.18em] text-[#c7cdd1]">
-            OMNIVERSE: FRONTLINE · CINEMATIC OPENING
+            OMNIVERSE: FRONTLINE · {elapsedSec.toFixed(1)}s / {durationSec.toFixed(1)}s
           </div>
           <button
             type="button"

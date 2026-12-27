@@ -45,6 +45,8 @@ import {
   stepProjectile,
 } from './simulation/projectileSim';
 import { soundEngine } from './audio/soundEngine';
+import { GameEventBus } from './events/gameEvents';
+import { WeaponActionStateMachine } from './weapons/weaponActionStateMachine';
 
 export interface EngineCallbacks {
   onHudUpdate: (hud: HudSnapshot) => void;
@@ -183,6 +185,14 @@ export class FrontlineEngine {
   private environment: EnvironmentSettings;
   private loadout: LoadoutState;
   private weaponConfigs: Record<string, WeaponConfiguration>;
+
+  // Authoritative Gameplay Event Bus & Weapon Presentation State Machine
+  public readonly eventBus = new GameEventBus();
+  public readonly weaponActions = new WeaponActionStateMachine(this.eventBus);
+  private readonly leftHandIkWorldScratch = new THREE.Vector3();
+  private prevPlayerYaw = Math.PI;
+  private wasMoving = false;
+  private envAudioTimer = 0;
 
   // Player simulation state
   private playerPos = new THREE.Vector3(0, 0, 14);
@@ -359,6 +369,10 @@ export class FrontlineEngine {
       this.getTextureQualityTier()
     );
     this.scene.add(this.camCharacter.root);
+    const camSkeletonHelper = this.camCharacter.getSkeletonHelper();
+    if (camSkeletonHelper) {
+      this.scene.add(camSkeletonHelper);
+    }
 
     const contactGeo = new THREE.CircleGeometry(0.46, 20).rotateX(-Math.PI / 2);
     const contactMat = new THREE.MeshBasicMaterial({
@@ -469,7 +483,13 @@ export class FrontlineEngine {
     this.equipActiveSlotWeapon();
     this.applyEnvironment(this.environment);
     this.applyScreenMode(this.screen);
-    soundEngine.setConfig(this.controls.audioMuted, this.controls.masterVolume);
+    soundEngine.attachEventBus(this.eventBus);
+    soundEngine.setConfig(
+      this.controls.audioMuted,
+      this.controls.masterVolume,
+      this.controls.audioVolumes
+    );
+    soundEngine.setCinematicIsolation(this.screen === 'intro');
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -554,7 +574,7 @@ export class FrontlineEngine {
 
   public setControls(controls: ControlSettings): void {
     this.controls = { ...controls };
-    soundEngine.setConfig(controls.audioMuted, controls.masterVolume);
+    soundEngine.setConfig(controls.audioMuted, controls.masterVolume, controls.audioVolumes);
   }
 
   public setEnvironment(env: EnvironmentSettings): void {
@@ -708,6 +728,7 @@ export class FrontlineEngine {
 
   public cyclePosture(target?: PostureState): void {
     if (this.posture === 'swimming' || this.posture === 'wading') return;
+    const prev = this.posture;
     if (target) {
       this.posture = this.posture === target ? 'standing' : target;
     } else {
@@ -715,19 +736,29 @@ export class FrontlineEngine {
       const idx = order.indexOf(this.posture);
       this.posture = order[(idx + 1) % order.length];
     }
+    if (this.posture !== prev) {
+      this.eventBus.emit('posture_changed', { from: prev, to: this.posture });
+    }
     soundEngine.playMechanicalClick(520);
   }
 
   public triggerJump(): void {
     if (this.screen !== 'playing' || this.paused) return;
     if (this.posture === 'prone' || this.posture === 'crouching' || this.posture === 'kneeling') {
+      const prev = this.posture;
       this.posture = 'standing';
+      this.eventBus.emit('posture_changed', { from: prev, to: 'standing' });
       return;
     }
     if (this.isGrounded && this.posture !== 'swimming') {
       this.playerVel.y = 5.4;
       this.isGrounded = false;
-      soundEngine.playFootstep(surfaceTypeAt(this.playerPos.x, this.playerPos.z), true);
+      this.eventBus.emit('footstep', {
+        surface: surfaceTypeAt(this.playerPos.x, this.playerPos.z),
+        intensity: 0.9,
+        isIndoor: this.activeInteriorsCount > 0,
+        position: [this.playerPos.x, this.playerPos.y, this.playerPos.z],
+      });
     }
   }
 
@@ -740,22 +771,31 @@ export class FrontlineEngine {
 
   public setAiming(aiming: boolean): void {
     this.aiming = aiming;
+    this.weaponActions.setAiming(aiming);
   }
 
   public triggerReload(): void {
-    if (this.reloading) return;
+    if (this.weaponActions.isReloading()) return;
     const cfg = this.getActiveWeaponConfig();
     const metrics = computeWeaponMetrics(cfg);
     if (this.ammoInMag >= metrics.effectiveMagCapacity) return;
-    this.reloading = true;
-    this.reloadTimer = 1.45;
-    soundEngine.playMechanicalClick(620);
+    const tactical = this.ammoInMag > 0;
+    const started = this.weaponActions.startReload(tactical, () => {
+      this.ammoInMag = metrics.effectiveMagCapacity;
+      this.reloading = false;
+      this.reloadTimer = 0;
+      return { ammoAfter: this.ammoInMag, reserveAfter: metrics.effectiveMagCapacity * 4 };
+    });
+    if (started) {
+      this.reloading = true;
+      this.reloadTimer = 1.95;
+    }
   }
 
   public switchWeaponSlot(slot: 'primary' | 'secondary' | 'precision'): void {
     if (this.loadout.activeSlot === slot) return;
     this.loadout = { ...this.loadout, activeSlot: slot };
-    this.equipActiveSlotWeapon();
+    this.equipActiveSlotWeapon(false);
     soundEngine.playMechanicalClick(840);
   }
 
@@ -795,11 +835,13 @@ export class FrontlineEngine {
     return 'medium';
   }
 
-  private equipActiveSlotWeapon(): void {
+  private equipActiveSlotWeapon(instant = true): void {
     const cfg = this.getActiveWeaponConfig();
+    const def = getWeaponById(cfg.weaponId);
     const metrics = computeWeaponMetrics(cfg);
     this.ammoInMag = metrics.effectiveMagCapacity;
     this.reloading = false;
+    this.weaponActions.equipWeapon(def.id, def.category, instant);
     const tier = this.getTextureQualityTier();
 
     if (this.activeThirdPersonWeapon) {
@@ -834,23 +876,28 @@ export class FrontlineEngine {
       weathering: 0.15,
     };
     this.gunsmithWeapon = buildProceduralWeapon(cfg, this.getTextureQualityTier());
-    // Center horizontally along X for balanced turntable inspection (muzzle pointing left like Colt reference)
+    // Center horizontally along X for balanced turntable inspection (muzzle pointing left across all 15 models!)
     const def = getWeaponById(weaponId);
-    const scale = def.category === 'handgun' ? 2.1 : def.category === 'smg' ? 1.45 : 1.18;
+    const scale = def.category === 'handgun' ? 2.15 : def.category === 'smg' ? 1.45 : 1.18;
     this.gunsmithWeapon.root.scale.setScalar(scale);
-    if (weaponId === 'm4a1') {
-      this.gunsmithWeapon.root.rotation.y = -Math.PI / 2;
-      this.gunsmithWeapon.root.position.set(0.08 * scale, -0.02, 0);
-    } else {
-      this.gunsmithWeapon.root.rotation.y = Math.PI / 2;
-      this.gunsmithWeapon.root.position.set(-def.silhouette.bodyLength * 0.25 * scale, 0, 0);
-    }
+    this.gunsmithWeapon.root.rotation.y = -Math.PI / 2;
+    this.gunsmithWeapon.root.position.set(
+      (def.category === 'handgun' ? 0.02 : 0.08) * scale,
+      -0.02,
+      0
+    );
     this.gunsmithPivot.add(this.gunsmithWeapon.root);
     this.gunsmithWeapon.setExplode(this.gunsmithExplodeCurrent);
   }
 
   private applyScreenMode(screen: AppScreen): void {
     this.clearHeldInputs();
+    // Isolate gameplay ambience & weapon audio completely while 15s intro video is active
+    soundEngine.setCinematicIsolation(screen === 'intro');
+    if (screen !== 'playing' && this.weaponActions.isReloading()) {
+      this.weaponActions.cancelReload('mode_change');
+      this.reloading = false;
+    }
     if (screen !== 'playing' && document.pointerLockElement) {
       document.exitPointerLock?.();
     }
@@ -1234,7 +1281,7 @@ export class FrontlineEngine {
   // --- WEAPON FIRING & ABSTRACTED PROJECTILE SIMULATION ---
 
   private tryFireWeapon(): void {
-    if (this.reloading || this.fireCooldown > 0 || this.posture === 'swimming') return;
+    if (!this.weaponActions.canFire() || this.fireCooldown > 0 || this.posture === 'swimming') return;
     if (this.ammoInMag <= 0) {
       this.triggerReload();
       return;
@@ -1246,8 +1293,19 @@ export class FrontlineEngine {
 
     this.ammoInMag--;
     this.fireCooldown = 60 / def.rpmGame;
+    const cycleDur = Math.min(0.28, Math.max(0.075, this.fireCooldown * 0.85));
+    this.weaponActions.triggerFire(cycleDur);
+
     const isSuppressed = Boolean(cfg.attachments.muzzle?.includes('suppressor'));
-    soundEngine.playWeaponFire(def.caliberFamily, isSuppressed);
+    this.eventBus.emit('weapon_fired', {
+      weaponId: def.id,
+      category: def.category,
+      suppressed: isSuppressed,
+      fireMode: def.fireModes[0] ?? 'semi',
+      isIndoor: this.activeInteriorsCount > 0,
+      ammoAfter: this.ammoInMag,
+      position: [this.playerPos.x, this.playerPos.y + 1.45, this.playerPos.z],
+    });
 
     // Weight-scaled recoil & camera trauma
     const metrics = computeWeaponMetrics(cfg);
@@ -1301,7 +1359,12 @@ export class FrontlineEngine {
   private spawnImpactVfx(pos: THREE.Vector3, normal: THREE.Vector3, material: SurfaceMaterialType, distM: number): void {
     const resp = getMaterialImpactResponse(material);
     const spec = this.matLib.getSpec(material);
-    soundEngine.playImpact(material, distM);
+    this.eventBus.emit('impact_recorded', {
+      surface: material,
+      distanceM: distM,
+      position: [pos.x, pos.y, pos.z],
+      hitTarget: material === 'metal',
+    });
 
     // Pooled impact burst particles
     const count = this.isSoftwareGl ? Math.min(8, resp.particleCount) : resp.particleCount;
@@ -1486,6 +1549,15 @@ export class FrontlineEngine {
     this.camera.position.set(-4.95 + sway, 1.56 + bob, 21.85);
     this.camera.lookAt(-4.65, 1.62, 12.0);
 
+    // Compute world-space M4A1 foregrip anchor so Cam's left arm locks accurately onto the rifle
+    let menuIkTarget: THREE.Vector3 | null = null;
+    if (this.activeThirdPersonWeapon) {
+      this.activeThirdPersonWeapon.setBoltCycle(0);
+      this.activeThirdPersonWeapon.setMagDrop(0);
+      this.activeThirdPersonWeapon.foregripAnchor.getWorldPosition(this.leftHandIkWorldScratch);
+      menuIkTarget = this.leftHandIkWorldScratch;
+    }
+
     this.camCharacter.update(dt, {
       preset: 'weapon_ready',
       moveSpeed: 0,
@@ -1497,6 +1569,7 @@ export class FrontlineEngine {
       interactTimer: 0,
       weatherRain: false,
       gazeYaw: 0.16 + Math.sin(this.elapsed * 0.55) * 0.08,
+      leftHandIkTargetWorld: menuIkTarget,
     });
     this.activeInteriorsCount = this.world.update(
       dt,
@@ -1537,6 +1610,23 @@ export class FrontlineEngine {
     this.camera.position.set(cx + rightX * sideShift, cy, cz + rightZ * sideShift);
     this.camera.lookAt(rightX * sideShift, targetY, rightZ * sideShift);
 
+    // Sync equipped M4A1 magazine/bolt animations during Character Workshop Reload preview + left-hand IK
+    let workshopIkTarget: THREE.Vector3 | null = null;
+    if (this.activeThirdPersonWeapon) {
+      if (this.workshopAnimPreset === 'reload') {
+        const p = (this.elapsed % 2.1) / 2.1;
+        const magOut = p > 0.16 && p < 0.74 ? Math.sin(((p - 0.16) / 0.58) * Math.PI) : 0;
+        const boltPull = p > 0.74 && p < 0.92 ? Math.sin(((p - 0.74) / 0.18) * Math.PI) : 0;
+        this.activeThirdPersonWeapon.setMagDrop(Math.max(0, magOut));
+        this.activeThirdPersonWeapon.setBoltCycle(Math.max(0, boltPull));
+      } else {
+        this.activeThirdPersonWeapon.setMagDrop(0);
+        this.activeThirdPersonWeapon.setBoltCycle(0);
+      }
+      this.activeThirdPersonWeapon.foregripAnchor.getWorldPosition(this.leftHandIkWorldScratch);
+      workshopIkTarget = this.leftHandIkWorldScratch;
+    }
+
     this.camCharacter.update(dt, {
       preset: this.workshopAnimPreset,
       moveSpeed: 0,
@@ -1547,6 +1637,7 @@ export class FrontlineEngine {
       recoilKick: 0,
       interactTimer: 0,
       weatherRain: this.workshopLighting === 'overcast_rain',
+      leftHandIkTargetWorld: workshopIkTarget,
     });
   }
 
@@ -1709,15 +1800,28 @@ export class FrontlineEngine {
     }
 
     const horizSpeed = Math.hypot(this.playerVel.x, this.playerVel.z);
+    const isNowMoving = horizSpeed > 0.35;
+    if (isNowMoving && !this.wasMoving) {
+      this.wasMoving = true;
+      this.eventBus.emit('movement_started', { posture: this.posture, speedMps: horizSpeed });
+    } else if (!isNowMoving && this.wasMoving) {
+      this.wasMoving = false;
+      this.eventBus.emit('movement_stopped', { posture: this.posture });
+    }
 
-    // Distance-synced footsteps & water splash particles
+    // Distance-synced footsteps & water splash particles via GameEventBus
     if (this.isGrounded && horizSpeed > 0.35) {
       this.footstepAccum += horizSpeed * simDt;
       const stepStride = sprinting ? 2.2 : 1.7;
       if (this.footstepAccum >= stepStride) {
         this.footstepAccum = 0;
         const surf = surfaceTypeAt(this.playerPos.x, this.playerPos.z);
-        soundEngine.playFootstep(surf, sprinting);
+        this.eventBus.emit('footstep', {
+          surface: surf,
+          intensity: sprinting ? 0.92 : this.posture === 'crouching' ? 0.4 : 0.65,
+          isIndoor: this.activeInteriorsCount > 0,
+          position: [this.playerPos.x, this.playerPos.y, this.playerPos.z],
+        });
         if (wDepth > 0.12) {
           this.spawnImpactVfx(_v1.set(this.playerPos.x, groundY + wDepth, this.playerPos.z), _v2.set(0, 1, 0), 'water', 1);
         }
@@ -1725,31 +1829,51 @@ export class FrontlineEngine {
       if (this.guidedTourActive && this.guidedStepIndex === 1) this.guidedStepIndex = 2;
     }
 
-    // Weapon cooldown, full-auto fire, reload, recoil recovery
+    // Environmental audio updates (indoor/outdoor occlusion, stream/pond proximity, rain & wind)
+    this.envAudioTimer += dt;
+    if (this.envAudioTimer >= 0.25) {
+      this.envAudioTimer = 0;
+      const distStream = distanceToStream(this.playerPos.x, this.playerPos.z);
+      const waterProx = THREE.MathUtils.clamp(1 - distStream / 24, 0, 1);
+      this.eventBus.emit('environment_entered', {
+        zone: this.activeInteriorsCount > 0 ? 'indoor' : 'outdoor',
+        weather: this.environment.weather,
+        waterProximity01: waterProx,
+        windSpeed: this.environment.windSpeed,
+      });
+    }
+
+    // Weapon cooldown, authoritative action state machine, full-auto fire, recoil recovery
     if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     if (this.recoilKick > 0) this.recoilKick = THREE.MathUtils.damp(this.recoilKick, 0, 16, dt);
     if (this.cameraTrauma > 0) this.cameraTrauma = Math.max(0, this.cameraTrauma - dt * 1.9);
     if (this.interactTimer > 0) this.interactTimer = Math.max(0, this.interactTimer - dt);
     if (this.fpMuzzleFlash.visible && this.fireCooldown < 0.04) this.fpMuzzleFlash.visible = false;
 
-    if (this.reloading) {
-      this.reloadTimer -= dt;
-      if (this.reloadTimer <= 0) {
-        const metrics = computeWeaponMetrics(this.getActiveWeaponConfig());
-        this.ammoInMag = metrics.effectiveMagCapacity;
-        this.reloading = false;
-        soundEngine.playMechanicalClick(960);
-      }
+    const actionPose = this.weaponActions.update(dt);
+    this.reloading = this.weaponActions.isReloading();
+
+    // Synchronize 1P & 3P weapon bolt/slide cycling & magazine detach/insert identically!
+    if (this.fpWeapon) {
+      this.fpWeapon.setBoltCycle(actionPose.boltCycle01);
+      this.fpWeapon.setMagDrop(actionPose.magDrop01);
+    }
+    if (this.activeThirdPersonWeapon) {
+      this.activeThirdPersonWeapon.setBoltCycle(actionPose.boltCycle01);
+      this.activeThirdPersonWeapon.setMagDrop(actionPose.magDrop01);
     }
 
-    if (this.fireHeld && this.fireCooldown <= 0 && !this.reloading) {
+    if (this.fireHeld && this.fireCooldown <= 0 && this.weaponActions.canFire()) {
       const def = getWeaponById(this.getActiveWeaponId());
       if (def.fireModes.includes('auto')) {
         this.tryFireWeapon();
       }
     }
 
-    // Update Cam Jones 3rd-person character transform & animation
+    // Update Cam Jones 3rd-person skeletal rig, 2-bone left-arm IK & reload choreography
+    const turnRate = dt > 0.001 ? (this.playerYaw - this.prevPlayerYaw) / dt : 0;
+    this.prevPlayerYaw = this.playerYaw;
+
     this.camCharacter.setThirdPersonVisible(this.perspective === 'third_person');
     this.camCharacter.root.position.copy(this.playerPos);
     this.camCharacter.root.rotation.y = this.playerYaw;
@@ -1762,6 +1886,12 @@ export class FrontlineEngine {
     else if (this.posture === 'prone') animPreset = 'prone';
     else if (this.posture === 'swimming') animPreset = 'swim';
 
+    let gameplayIkTarget: THREE.Vector3 | null = null;
+    if (this.activeThirdPersonWeapon && this.perspective === 'third_person') {
+      this.activeThirdPersonWeapon.foregripAnchor.getWorldPosition(this.leftHandIkWorldScratch);
+      gameplayIkTarget = this.leftHandIkWorldScratch;
+    }
+
     this.camCharacter.update(dt, {
       preset: animPreset,
       moveSpeed: horizSpeed,
@@ -1769,9 +1899,15 @@ export class FrontlineEngine {
       isGrounded: this.isGrounded,
       isAiming: this.aiming,
       waterDepth: wDepth,
-      recoilKick: this.recoilKick,
+      recoilKick: Math.max(this.recoilKick, actionPose.recoilImpulse01),
       interactTimer: this.interactTimer,
       weatherRain: this.environment.weather === 'rain',
+      leftHandIkTargetWorld: gameplayIkTarget,
+      reloadProgress01: actionPose.reloadProgress01,
+      leftHandReloadBlend01: actionPose.leftHandReloadBlend01,
+      reloadTilt01: actionPose.reloadTilt01,
+      equipOffset01: actionPose.equipOffset01,
+      turnRate,
     });
 
     // Camera positioning (First-Person vs Third-Person with smooth damping & wall pull-in)
@@ -1795,6 +1931,8 @@ export class FrontlineEngine {
     if (this.perspective === 'first_person') {
       this.fpRoot.visible = true;
       const walkBob = this.isGrounded && horizSpeed > 0.3 ? Math.sin(this.elapsed * (sprinting ? 11 : 7.5)) * 0.012 : 0;
+      const idleSwayX = Math.sin(this.elapsed * 1.4) * (this.aiming ? 0.0012 : 0.004);
+      const idleSwayY = Math.cos(this.elapsed * 2.0) * (this.aiming ? 0.0012 : 0.0035);
       this.camera.position.set(
         this.playerPos.x + shakeX,
         this.playerPos.y + eyeHeight + walkBob + shakeY,
@@ -1807,14 +1945,25 @@ export class FrontlineEngine {
       );
       this.camera.lookAt(_v1);
 
-      // Smooth FP weapon ADS & recoil offset
-      const targetFpX = this.aiming ? 0.0 : 0.19;
-      const targetFpY = this.aiming ? -0.115 : -0.175 + walkBob * 0.6;
-      const targetFpZ = (this.aiming ? -0.34 : -0.44) + this.recoilKick * 0.065;
+      // Smooth FP weapon ADS, recoil, equip draw, and multi-phase reload tilt presentation
+      const targetFpX = (this.aiming ? 0.0 : 0.19) - actionPose.reloadTilt01 * 0.055 + idleSwayX;
+      const targetFpY =
+        (this.aiming ? -0.115 : -0.175 + walkBob * 0.6) -
+        actionPose.equipOffset01 * 0.24 -
+        actionPose.reloadTilt01 * 0.04 +
+        idleSwayY;
+      const targetFpZ =
+        (this.aiming ? -0.34 : -0.44) +
+        this.recoilKick * 0.065 +
+        actionPose.reloadTilt01 * 0.04;
       this.fpRoot.position.x = THREE.MathUtils.damp(this.fpRoot.position.x, targetFpX, 14, dt);
       this.fpRoot.position.y = THREE.MathUtils.damp(this.fpRoot.position.y, targetFpY, 14, dt);
       this.fpRoot.position.z = THREE.MathUtils.damp(this.fpRoot.position.z, targetFpZ, 18, dt);
-      this.fpRoot.rotation.x = this.recoilKick * 0.14 - (this.reloading ? 0.35 : 0);
+      this.fpRoot.rotation.x =
+        this.recoilKick * 0.14 +
+        actionPose.reloadTilt01 * 0.22 -
+        actionPose.equipOffset01 * 0.55;
+      this.fpRoot.rotation.z = actionPose.reloadTilt01 * 0.42;
       this.fpMuzzleFlash.position.set(0, 0.04, -0.52);
     } else {
       this.fpRoot.visible = false;
@@ -2135,6 +2284,8 @@ export class FrontlineEngine {
     dom.removeEventListener('contextmenu', this.onContextMenu);
     dom.removeEventListener('webglcontextlost', this.onContextLost);
 
+    soundEngine.detachEventBus();
+    this.eventBus.clear();
     this.activeThirdPersonWeapon?.dispose();
     this.fpWeapon?.dispose();
     this.gunsmithWeapon?.dispose();

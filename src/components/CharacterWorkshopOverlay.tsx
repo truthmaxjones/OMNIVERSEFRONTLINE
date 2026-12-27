@@ -390,6 +390,7 @@ export const CharacterWorkshopOverlay: React.FC<CharacterWorkshopOverlayProps> =
                     ['swim', 'Swim'],
                     ['weapon_ready', 'Weapon Ready'],
                     ['weapon_aim', 'Weapon Aim'],
+                    ['reload', 'Weapon Reload'],
                     ['weather_react', 'Rain Reaction'],
                   ] as Array<[CharacterAnimPreset, string]>
                 ).map(([presetId, label]) => (

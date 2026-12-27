@@ -1452,9 +1452,26 @@ export function buildHeroM4A1(
     }
   });
 
+  // Hand IK anchor sockets (used by CamJonesCharacter 2-bone arm IK)
+  const gripAnchor = new THREE.Object3D();
+  gripAnchor.name = 'Socket_RightGrip';
+  gripAnchor.position.set(0, -0.056, -0.072);
+  receiverGroup.add(gripAnchor);
+
+  const foregripAnchor = new THREE.Object3D();
+  foregripAnchor.name = 'Socket_LeftForegrip';
+  foregripAnchor.position.set(
+    0,
+    ubStyle === 'vertical_grip' ? ubRailBottomY - 0.055 : boreY - 0.028,
+    ubStyle === 'vertical_grip' ? ubMountZ : (anchors.handguardStartZ + anchors.handguardEndZ) * 0.5
+  );
+  receiverGroup.add(foregripAnchor);
+
   return {
     root,
     muzzleTip,
+    gripAnchor,
+    foregripAnchor,
     parts,
     setExplode(amount: number) {
       const clamped = Math.max(0, Math.min(1, amount));

@@ -1,0 +1,108 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { GameEventBus, ReloadCueType } from '../events/gameEvents.ts';
+import { WeaponActionStateMachine } from './weaponActionStateMachine.ts';
+
+describe('WeaponActionStateMachine', () => {
+  it('emits non-instructional reload cues strictly once in order and refills ammo only on completion', () => {
+    const bus = new GameEventBus();
+    const sm = new WeaponActionStateMachine(bus);
+    sm.equipWeapon('m4a1', 'rifle', true);
+
+    const cues: ReloadCueType[] = [];
+    let completedCount = 0;
+    let ammo = 12;
+    let reserve = 90;
+
+    bus.on('reload_cue', (e) => cues.push(e.cue));
+    bus.on('reload_completed', (e) => {
+      completedCount++;
+      assert.equal(e.ammoAfter, 30);
+      assert.equal(e.reserveAfter, 72);
+    });
+
+    const started = sm.startReload(false, () => {
+      const needed = 30 - ammo;
+      ammo += needed;
+      reserve -= needed;
+      return { ammoAfter: ammo, reserveAfter: reserve };
+    });
+    assert.equal(started, true);
+    assert.equal(sm.canFire(), false);
+
+    // Advance halfway — ammo must NOT have refilled yet, magazine should be dropped
+    let maxMagDrop = 0;
+    let maxBoltCycle = 0;
+    for (let i = 0; i < 20; i++) {
+      const pose = sm.update(0.05);
+      maxMagDrop = Math.max(maxMagDrop, pose.magDrop01);
+      maxBoltCycle = Math.max(maxBoltCycle, pose.boltCycle01);
+    }
+    assert.equal(ammo, 12, 'Ammo must not refill before reload finishes');
+    assert.ok(maxMagDrop > 0.9, `Expected magDrop01 > 0.9 mid-reload, got ${maxMagDrop}`);
+
+    // Finish the remaining duration
+    for (let i = 0; i < 25; i++) {
+      const pose = sm.update(0.05);
+      maxBoltCycle = Math.max(maxBoltCycle, pose.boltCycle01);
+    }
+
+    assert.equal(completedCount, 1);
+    assert.equal(ammo, 30);
+    assert.equal(sm.getState(), 'ready');
+    assert.equal(sm.canFire(), true);
+    assert.ok(maxBoltCycle > 0.5, `Expected boltCycle01 > 0.5 during action_confirm, got ${maxBoltCycle}`);
+    assert.deepEqual(cues, ['handling_start', 'mag_detach', 'mag_insert', 'action_confirm']);
+  });
+
+  it('cancels reload cleanly on weapon switch without refilling ammo or firing stale cues', () => {
+    const bus = new GameEventBus();
+    const sm = new WeaponActionStateMachine(bus);
+    sm.equipWeapon('m4a1', 'rifle', true);
+
+    const cues: ReloadCueType[] = [];
+    let cancelled = 0;
+    let refilled = false;
+
+    bus.on('reload_cue', (e) => cues.push(e.cue));
+    bus.on('reload_cancelled', () => cancelled++);
+
+    sm.startReload(false, () => {
+      refilled = true;
+      return { ammoAfter: 30, reserveAfter: 60 };
+    });
+
+    sm.update(0.35);
+    assert.ok(cues.includes('handling_start'));
+
+    // Switching weapon cancels reload cleanly
+    sm.equipWeapon('sig_m17', 'handgun', false);
+    assert.equal(cancelled, 1);
+    assert.equal(sm.getState(), 'equip');
+
+    // Step forward well past original reload duration
+    for (let i = 0; i < 40; i++) {
+      sm.update(0.1);
+    }
+    assert.equal(refilled, false, 'Cancelled reload must never refill ammo');
+    assert.equal(cues.includes('action_confirm'), false, 'Cancelled reload must never fire late cues');
+    assert.equal(sm.getState(), 'ready');
+  });
+
+  it('cycles bolt and recoil impulse during firing and returns smoothly to ready/aim', () => {
+    const sm = new WeaponActionStateMachine();
+    sm.equipWeapon('m4a1', 'rifle', true);
+    sm.setAiming(true);
+    assert.equal(sm.getState(), 'aim');
+
+    assert.equal(sm.triggerFire(0.08), true);
+    assert.equal(sm.getState(), 'fire');
+    const mid = sm.update(0.04);
+    assert.ok(mid.boltCycle01 > 0.8);
+    assert.ok(mid.recoilImpulse01 > 0.5);
+
+    sm.update(0.12);
+    assert.equal(sm.getState(), 'aim');
+    assert.equal(sm.getVisualPose().boltCycle01, 0);
+  });
+});

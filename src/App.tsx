@@ -413,6 +413,10 @@ export default function App() {
       {/* 15-Second Cinematic Opening Video Overlay */}
       {screen === 'intro' && (
         <IntroOverlay
+          cinematicVolume={
+            (saveState.controls.audioVolumes?.cinematic ?? 0.85) * saveState.controls.masterVolume
+          }
+          audioMuted={saveState.controls.audioMuted}
           onComplete={() => {
             setSaveState((prev) => ({ ...prev, campaign: { ...prev.campaign, introSeen: true } }));
             setScreen('menu');

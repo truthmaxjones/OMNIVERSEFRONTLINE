@@ -291,6 +291,61 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </div>
 
+              {/* Audio Category Mixers */}
+              <div className="sm:col-span-2 bg-[#161c20] border border-[#b8a98a]/15 p-3">
+                <div className="text-[11px] uppercase tracking-wider text-[#b8c2c8] font-semibold mb-2.5">
+                  Audio Channel Mix
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                  {(
+                    [
+                      ['weapons', 'Weapons'],
+                      ['foley', 'Foley & Steps'],
+                      ['ambience', 'Ambience'],
+                      ['ui', 'UI Clicks'],
+                      ['cinematic', 'Cinematic'],
+                    ] as const
+                  ).map(([key, label]) => {
+                    const vols = controls.audioVolumes ?? {
+                      weapons: 0.9,
+                      foley: 0.8,
+                      ambience: 0.65,
+                      ui: 0.7,
+                      cinematic: 0.85,
+                    };
+                    const val = vols[key];
+                    return (
+                      <div key={key}>
+                        <div className="flex justify-between text-[11px] mb-1">
+                          <span className="text-[#9aa5ac]">{label}</span>
+                          <span className="font-mono-tabular text-[#eef0f2]">
+                            {Math.round(val * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          aria-label={`${label} Volume`}
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={val}
+                          onChange={(e) =>
+                            onUpdateControls({
+                              ...controls,
+                              audioVolumes: {
+                                ...vols,
+                                [key]: parseFloat(e.target.value),
+                              },
+                            })
+                          }
+                          className="w-full accent-[#58b89b]"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div>
                 <label htmlFor="touch-mode" className="block text-[#9aa5ac] mb-1">Touch Controls Overlay</label>
                 <select

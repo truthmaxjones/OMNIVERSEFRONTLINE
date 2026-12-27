@@ -13,6 +13,13 @@ import {
   TextureQualityTier,
 } from '../materials/heroTextures';
 import { CAM_ANATOMY, sculptCamHeadPoint } from './camAnatomy';
+import {
+  applyArmTwoBoneIK,
+  createSkinnedAnatomicalLoft,
+  HUMANOID_BONE_NAMES,
+  HumanoidBoneName,
+  HumanoidSkeletonRig,
+} from './humanoidRig';
 
 /**
  * Creates a smooth sculpted organic human head BufferGeometry using
@@ -335,35 +342,59 @@ export interface CamRigAnimationInput {
   weatherRain: boolean;
   gazeYaw?: number;
   gazePitch?: number;
+  /** Optional world-space weapon foregrip/handguard anchor for 2-bone left-arm IK */
+  leftHandIkTargetWorld?: THREE.Vector3 | null;
+  /** Optional synchronized reload state from WeaponActionStateMachine */
+  reloadProgress01?: number;
+  leftHandReloadBlend01?: number;
+  reloadTilt01?: number;
+  equipOffset01?: number;
+  /** Optional turn angular velocity (rad/s) for natural upper-body lead */
+  turnRate?: number;
 }
 
 export class CamJonesCharacter {
   public readonly root = new THREE.Group();
   public readonly weaponMount = new THREE.Group();
   public readonly skeletonGroup = new THREE.Group();
+  public readonly skeleton: THREE.Skeleton;
+  public readonly rig: HumanoidSkeletonRig;
+  private skeletonHelper: THREE.SkeletonHelper | null = null;
+  private jointMarkerMeshes: THREE.Mesh[] = [];
 
-  // Articulated bone pivots
-  private readonly pelvis = new THREE.Group();
-  private readonly spine = new THREE.Group();
-  private readonly chest = new THREE.Group();
-  private readonly neck = new THREE.Group();
-  private readonly head = new THREE.Group();
+  // 19-Bone Real THREE.Bone Skeletal Hierarchy
+  private readonly pelvis = new THREE.Bone();
+  private readonly spine = new THREE.Bone();
+  private readonly chest = new THREE.Bone();
+  private readonly neck = new THREE.Bone();
+  private readonly head = new THREE.Bone();
 
-  private readonly shoulderL = new THREE.Group();
-  private readonly elbowL = new THREE.Group();
-  private readonly handL = new THREE.Group();
+  private readonly shoulderL = new THREE.Bone();
+  private readonly elbowL = new THREE.Bone();
+  private readonly wristL = new THREE.Bone();
+  private readonly handL = new THREE.Bone();
 
-  private readonly shoulderR = new THREE.Group();
-  private readonly elbowR = new THREE.Group();
-  private readonly handR = new THREE.Group();
+  private readonly shoulderR = new THREE.Bone();
+  private readonly elbowR = new THREE.Bone();
+  private readonly wristR = new THREE.Bone();
+  private readonly handR = new THREE.Bone();
 
-  private readonly hipL = new THREE.Group();
-  private readonly kneeL = new THREE.Group();
-  private readonly ankleL = new THREE.Group();
+  private readonly hipL = new THREE.Bone();
+  private readonly kneeL = new THREE.Bone();
+  private readonly ankleL = new THREE.Bone();
 
-  private readonly hipR = new THREE.Group();
-  private readonly kneeR = new THREE.Group();
-  private readonly ankleR = new THREE.Group();
+  private readonly hipR = new THREE.Bone();
+  private readonly kneeR = new THREE.Bone();
+  private readonly ankleR = new THREE.Bone();
+
+  // Reusable scratch vectors for zero-GC runtime IK
+  private readonly ikPoleLWorld = new THREE.Vector3();
+  private readonly ikTargetWorld = new THREE.Vector3();
+  private readonly reloadMagTargetWorld = new THREE.Vector3();
+  private readonly characterRightW = new THREE.Vector3();
+  private readonly characterForwardW = new THREE.Vector3();
+  private readonly characterUpW = new THREE.Vector3(0, 1, 0);
+  private readonly torsoSkinnedMesh: THREE.SkinnedMesh;
 
   // Facial parts for expression, eye movement & natural blinking
   private readonly eyeL = new THREE.Group();
@@ -622,7 +653,27 @@ export class CamJonesCharacter {
       })
     );
 
-    // --- 2. HIERARCHY WIRING (Bottom-center sole pivot strictly at y = 0.00m) ---
+    // --- 2. 19-BONE SKELETAL HIERARCHY WIRING (Bottom-center sole pivot strictly at y = 0.00m) ---
+    this.pelvis.name = 'Pelvis';
+    this.spine.name = 'Spine';
+    this.chest.name = 'Chest';
+    this.neck.name = 'Neck';
+    this.head.name = 'Head';
+    this.shoulderL.name = 'ShoulderL';
+    this.elbowL.name = 'ElbowL';
+    this.wristL.name = 'WristL';
+    this.handL.name = 'HandL';
+    this.shoulderR.name = 'ShoulderR';
+    this.elbowR.name = 'ElbowR';
+    this.wristR.name = 'WristR';
+    this.handR.name = 'HandR';
+    this.hipL.name = 'HipL';
+    this.kneeL.name = 'KneeL';
+    this.ankleL.name = 'AnkleL';
+    this.hipR.name = 'HipR';
+    this.kneeR.name = 'KneeR';
+    this.ankleR.name = 'AnkleR';
+
     this.pelvis.position.set(0, CAM_ANATOMY.pelvisY, 0);
     this.root.add(this.pelvis);
 
@@ -637,6 +688,79 @@ export class CamJonesCharacter {
 
     this.head.position.set(0, 0.095, 0.008);
     this.neck.add(this.head);
+
+    // Pre-wire limb bone positions before binding THREE.Skeleton so bind-pose matrices are exact
+    this.shoulderL.position.set(CAM_ANATOMY.shoulderHalfWidthM * 0.93, 0.212, 0);
+    this.chest.add(this.shoulderL);
+    this.elbowL.position.set(0, -CAM_ANATOMY.upperArmLenM, 0);
+    this.shoulderL.add(this.elbowL);
+    this.wristL.position.set(0, -CAM_ANATOMY.forearmLenM * 0.88, 0);
+    this.elbowL.add(this.wristL);
+    this.handL.position.set(0, -CAM_ANATOMY.forearmLenM * 0.12, 0);
+    this.wristL.add(this.handL);
+
+    this.shoulderR.position.set(-CAM_ANATOMY.shoulderHalfWidthM * 0.93, 0.212, 0);
+    this.chest.add(this.shoulderR);
+    this.elbowR.position.set(0, -CAM_ANATOMY.upperArmLenM, 0);
+    this.shoulderR.add(this.elbowR);
+    this.wristR.position.set(0, -CAM_ANATOMY.forearmLenM * 0.88, 0);
+    this.elbowR.add(this.wristR);
+    this.handR.position.set(0, -CAM_ANATOMY.forearmLenM * 0.12, 0);
+    this.wristR.add(this.handR);
+
+    this.hipL.position.set(0.102, CAM_ANATOMY.hipOffsetY, 0);
+    this.pelvis.add(this.hipL);
+    this.kneeL.position.set(0, -CAM_ANATOMY.thighLenM, 0);
+    this.hipL.add(this.kneeL);
+    this.ankleL.position.set(0, -CAM_ANATOMY.shinLenM, 0);
+    this.kneeL.add(this.ankleL);
+
+    this.hipR.position.set(-0.102, CAM_ANATOMY.hipOffsetY, 0);
+    this.pelvis.add(this.hipR);
+    this.kneeR.position.set(0, -CAM_ANATOMY.thighLenM, 0);
+    this.hipR.add(this.kneeR);
+    this.ankleR.position.set(0, -CAM_ANATOMY.shinLenM, 0);
+    this.kneeR.add(this.ankleR);
+
+    const boneRecord: Record<HumanoidBoneName, THREE.Bone> = {
+      Pelvis: this.pelvis,
+      Spine: this.spine,
+      Chest: this.chest,
+      Neck: this.neck,
+      Head: this.head,
+      ShoulderL: this.shoulderL,
+      ElbowL: this.elbowL,
+      WristL: this.wristL,
+      HandL: this.handL,
+      ShoulderR: this.shoulderR,
+      ElbowR: this.elbowR,
+      WristR: this.wristR,
+      HandR: this.handR,
+      HipL: this.hipL,
+      KneeL: this.kneeL,
+      AnkleL: this.ankleL,
+      HipR: this.hipR,
+      KneeR: this.kneeR,
+      AnkleR: this.ankleR,
+    };
+    const boneList = HUMANOID_BONE_NAMES.map((n) => boneRecord[n]);
+    const boneIndices = {} as Record<HumanoidBoneName, number>;
+    HUMANOID_BONE_NAMES.forEach((n, idx) => {
+      boneIndices[n] = idx;
+    });
+
+    this.root.updateMatrixWorld(true);
+    this.skeleton = new THREE.Skeleton(boneList);
+    this.rig = {
+      rootBone: this.pelvis,
+      skeleton: this.skeleton,
+      bones: boneRecord,
+      boneIndices,
+      upperArmLength: CAM_ANATOMY.upperArmLenM,
+      lowerArmLength: CAM_ANATOMY.forearmLenM,
+      thighLength: CAM_ANATOMY.thighLenM,
+      shinLength: CAM_ANATOMY.shinLenM,
+    };
 
     // --- 3. SCULPTED PELVIS, DUTY BELT & HOLSTER ---
     const pelvisLoft = this.trackGeo(
@@ -676,27 +800,27 @@ export class CamJonesCharacter {
     holsterBody.position.set(-0.186, -0.055, 0.015);
     this.pelvis.add(holsterBody);
 
-    // --- 4. SCULPTED ATHLETIC TORSO (V-Taper Waist, Pectorals, Lats, Trapezius, Combat Collar) ---
-    const waistLoft = this.trackGeo(
-      buildAnatomicalLoft([
-        { y: 0.0, rx: 0.158, rz: 0.108 },
-        { y: 0.075, rx: 0.156, rz: 0.112, pinchFront: 0.04 },
-        { y: 0.15, rx: 0.168, rz: 0.118, pinchFront: 0.06 },
-        { y: 0.22, rx: 0.184, rz: 0.126, pinchFront: 0.08 },
-      ], 22)
+    // --- 4. DEFORMABLE SKINNED ATHLETIC TORSO (Pelvis -> Spine -> Chest seamless SkinnedMesh) ---
+    const py = CAM_ANATOMY.pelvisY;
+    this.torsoSkinnedMesh = createSkinnedAnatomicalLoft(
+      [
+        { y: py + 0.070, rx: 0.158, rz: 0.108, weights: [{ bone: 'Pelvis', weight: 0.72 }, { bone: 'Spine', weight: 0.28 }] },
+        { y: py + 0.145, rx: 0.156, rz: 0.113, weights: [{ bone: 'Pelvis', weight: 0.25 }, { bone: 'Spine', weight: 0.75 }] },
+        { y: py + 0.220, rx: 0.168, rz: 0.120, weights: [{ bone: 'Spine', weight: 0.65 }, { bone: 'Chest', weight: 0.35 }] },
+        { y: py + 0.285, rx: 0.184, rz: 0.128, weights: [{ bone: 'Spine', weight: 0.22 }, { bone: 'Chest', weight: 0.78 }] },
+        { y: py + 0.380, rx: 0.204, rz: 0.140, weights: [{ bone: 'Chest', weight: 1.0 }] },
+        { y: py + 0.480, rx: 0.214, rz: 0.130, weights: [{ bone: 'Chest', weight: 1.0 }] },
+        { y: py + 0.535, rx: 0.148, rz: 0.095, weights: [{ bone: 'Chest', weight: 0.85 }, { bone: 'Neck', weight: 0.15 }] },
+        { y: py + 0.565, rx: 0.086, rz: 0.078, weights: [{ bone: 'Chest', weight: 0.45 }, { bone: 'Neck', weight: 0.55 }] },
+      ],
+      22,
+      this.rig,
+      this.shirtMat
     );
-    this.spine.add(new THREE.Mesh(waistLoft, this.shirtMat));
-
-    const chestLoft = this.trackGeo(
-      buildAnatomicalLoft([
-        { y: -0.01, rx: 0.182, rz: 0.125, pinchFront: 0.08 },
-        { y: 0.09, rx: 0.204, rz: 0.136, pinchFront: 0.1 }, // athletic pectorals & upper back
-        { y: 0.19, rx: 0.214, rz: 0.128, pinchFront: 0.04 }, // broad athletic shoulders
-        { y: 0.245, rx: 0.148, rz: 0.095 }, // sculpted trapezius slope
-        { y: 0.275, rx: 0.086, rz: 0.078 }, // combat shirt stand collar base
-      ], 24)
-    );
-    this.chest.add(new THREE.Mesh(chestLoft, this.shirtMat));
+    this.trackGeo(this.torsoSkinnedMesh.geometry);
+    this.torsoSkinnedMesh.castShadow = true;
+    this.torsoSkinnedMesh.receiveShadow = true;
+    this.root.add(this.torsoSkinnedMesh);
 
     // Combat shirt zip stand-up collar
     const collarLoft = this.trackGeo(
@@ -1077,13 +1201,10 @@ export class CamJonesCharacter {
 
     const buildArm = (
       side: 1 | -1,
-      shoulder: THREE.Group,
-      elbow: THREE.Group,
-      hand: THREE.Group
+      shoulder: THREE.Bone,
+      elbow: THREE.Bone,
+      hand: THREE.Bone
     ) => {
-      shoulder.position.set(side * (CAM_ANATOMY.shoulderHalfWidthM * 0.93), 0.212, 0);
-      this.chest.add(shoulder);
-
       // Seamless sculpted deltoid cap bridging clavicle yoke into bicep sleeve
       const deltoidCap = new THREE.Mesh(deltoidCapGeo, this.shirtMat);
       deltoidCap.scale.set(0.96, 1.12, 1.04);
@@ -1112,14 +1233,8 @@ export class CamJonesCharacter {
         shoulder.add(flagMesh);
       }
 
-      elbow.position.set(0, -CAM_ANATOMY.upperArmLenM, 0);
-      shoulder.add(elbow);
-
       const forearmMesh = new THREE.Mesh(forearmLoft, this.shirtMat);
       elbow.add(forearmMesh);
-
-      hand.position.set(0, -CAM_ANATOMY.forearmLenM, 0);
-      elbow.add(hand);
 
       // Sculpted 5-Fingered Tactical Gloved Hand (Palm, Knuckle Armor, Thumb, 4 Articulated Fingers)
       const palm = new THREE.Mesh(
@@ -1227,13 +1342,10 @@ export class CamJonesCharacter {
 
     const buildLeg = (
       side: 1 | -1,
-      hip: THREE.Group,
-      knee: THREE.Group,
-      ankle: THREE.Group
+      hip: THREE.Bone,
+      knee: THREE.Bone,
+      ankle: THREE.Bone
     ) => {
-      hip.position.set(side * 0.102, CAM_ANATOMY.hipOffsetY, 0);
-      this.pelvis.add(hip);
-
       hip.add(new THREE.Mesh(thighLoft, this.pantsMat));
 
       // Contoured tactical cargo pocket on outer thigh
@@ -1245,9 +1357,6 @@ export class CamJonesCharacter {
       cargoPocket.position.set(side * 0.079, -0.21, 0.005);
       hip.add(cargoPocket);
 
-      knee.position.set(0, -CAM_ANATOMY.thighLenM, 0);
-      hip.add(knee);
-
       // Sculpted rounded hard-shell Crye-style integrated knee pad
       const kneePad = new THREE.Mesh(
         this.trackGeo(buildSapiPlateGeometry(0.084, 0.098, 0.018)),
@@ -1257,9 +1366,6 @@ export class CamJonesCharacter {
       knee.add(kneePad);
 
       knee.add(new THREE.Mesh(shinLoft, this.pantsMat));
-
-      ankle.position.set(0, -CAM_ANATOMY.shinLenM, 0);
-      knee.add(ankle);
 
       // Boot upper ankle shaft + padded collar
       const bootShaft = new THREE.Mesh(
@@ -1295,10 +1401,9 @@ export class CamJonesCharacter {
       }
     });
 
-    // Build skeleton visualization overlay for Character Workshop
+    // Build live THREE.SkeletonHelper visualization for Character Workshop
     this.buildSkeletonOverlay();
-    this.skeletonGroup.visible = false;
-    this.pelvis.add(this.skeletonGroup);
+    this.setSkeletonVisible(false);
 
     // Apply initial appearance
     this.applyAppearance(initialAppearance);
@@ -1459,60 +1564,47 @@ export class CamJonesCharacter {
   }
 
   private buildSkeletonOverlay(): void {
+    // Live THREE.SkeletonHelper bound to Cam's actual 19-bone hierarchy (mounted to scene root by engine so world matrices never double-apply!)
+    this.skeletonHelper = new THREE.SkeletonHelper(this.pelvis);
+    const helperMat = this.skeletonHelper.material as THREE.LineBasicMaterial;
+    helperMat.depthTest = false;
+    helperMat.transparent = true;
+    helperMat.opacity = 0.96;
+    this.skeletonHelper.renderOrder = 25;
+    this.skeletonHelper.visible = false;
+
+    // Live joint spheres parented directly to each real THREE.Bone
     const jointMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0xe8b24c, depthTest: false, transparent: true, opacity: 0.92 })
+      new THREE.MeshBasicMaterial({
+        color: 0xe8b24c,
+        depthTest: false,
+        transparent: true,
+        opacity: 0.94,
+      })
     );
-    const boneMat = this.trackMat(
-      new THREE.LineBasicMaterial({ color: 0x58d4b4, depthTest: false, transparent: true, opacity: 0.9 })
-    );
-    const jointGeo = this.trackGeo(new THREE.SphereGeometry(0.022, 8, 8));
-
-    const points: Array<[number, number, number]> = [
-      [0, 0, 0], // pelvis
-      [0, 0.28, 0], // spine
-      [0, 0.55, 0], // chest/neck
-      [0, 0.72, 0], // head
-      [0.23, 0.5, 0], // shoulder L
-      [0.23, 0.22, 0], // elbow L
-      [0.23, -0.04, 0], // hand L
-      [-0.23, 0.5, 0], // shoulder R
-      [-0.23, 0.22, 0], // elbow R
-      [-0.23, -0.04, 0], // hand R
-      [0.1, -0.06, 0], // hip L
-      [0.1, -0.49, 0], // knee L
-      [0.1, -0.87, 0], // ankle L
-      [-0.1, -0.06, 0], // hip R
-      [-0.1, -0.49, 0], // knee R
-      [-0.1, -0.87, 0], // ankle R
-    ];
-
-    for (const [x, y, z] of points) {
-      const m = new THREE.Mesh(jointGeo, jointMat);
-      m.position.set(x, y, z);
-      m.renderOrder = 20;
-      this.skeletonGroup.add(m);
+    const jointGeo = this.trackGeo(new THREE.SphereGeometry(0.02, 8, 8));
+    this.jointMarkerMeshes = [];
+    for (const bone of this.skeleton.bones) {
+      const marker = new THREE.Mesh(jointGeo, jointMat);
+      marker.renderOrder = 26;
+      marker.visible = false;
+      bone.add(marker);
+      this.jointMarkerMeshes.push(marker);
     }
+  }
 
-    const edges: Array<[number, number]> = [
-      [0, 1], [1, 2], [2, 3],
-      [2, 4], [4, 5], [5, 6],
-      [2, 7], [7, 8], [8, 9],
-      [0, 10], [10, 11], [11, 12],
-      [0, 13], [13, 14], [14, 15],
-    ];
-    const lineCoords: number[] = [];
-    for (const [a, b] of edges) {
-      lineCoords.push(...points[a], ...points[b]);
-    }
-    const lineGeo = this.trackGeo(new THREE.BufferGeometry());
-    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(lineCoords, 3));
-    const lines = new THREE.LineSegments(lineGeo, boneMat);
-    lines.renderOrder = 19;
-    this.skeletonGroup.add(lines);
+  public getSkeletonHelper(): THREE.SkeletonHelper | null {
+    return this.skeletonHelper;
   }
 
   public setSkeletonVisible(visible: boolean): void {
     this.skeletonGroup.visible = visible;
+    if (this.skeletonHelper) {
+      this.skeletonHelper.visible = visible;
+    }
+    for (const m of this.jointMarkerMeshes) {
+      m.visible = visible;
+    }
   }
 
   public setThirdPersonVisible(visible: boolean): void {
@@ -1669,8 +1761,11 @@ export class CamJonesCharacter {
     const preset = input.preset;
     let targetPelvisY: number = CAM_ANATOMY.pelvisY;
     let targetPelvisPitch = 0;
+    let targetPelvisRoll = 0;
+    let targetPelvisYaw = 0;
     let targetSpinePitch = 0.025;
     let targetSpineYaw = 0;
+    let targetSpineRoll = 0;
     let targetHeadPitch = 0;
     let targetHeadYaw = 0;
 
@@ -1678,17 +1773,20 @@ export class CamJonesCharacter {
     let legSwingR = 0;
     let kneeBendL = 0.05;
     let kneeBendR = 0.05;
+    let anklePitchL = 0;
+    let anklePitchR = 0;
 
-    let armPitchL = -0.35;
-    let armYawL = -0.24;
-    let elbowBendL = -0.78;
+    let armPitchL = -0.74;
+    let armYawL = -0.44;
+    let elbowBendL = -0.96;
 
-    let armPitchR = -0.45;
-    let armYawR = 0.12;
-    let elbowBendR = -0.82;
+    let armPitchR = -0.78;
+    let armYawR = 0.14;
+    let elbowBendR = -0.94;
+    let wristRollR = 0;
 
     const breathe = Math.sin(this.elapsed * 2.0);
-    this.chest.scale.z = 1 + breathe * 0.016;
+    const weightShift = Math.sin(this.elapsed * 0.72) * 0.018;
 
     const speed =
       preset === 'walk'
@@ -1705,9 +1803,21 @@ export class CamJonesCharacter {
     const isKneel = preset === 'kneel';
     const isJump = preset === 'jump' || !input.isGrounded;
     const isInteract = preset === 'interact' || input.interactTimer > 0;
-    const isAim = preset === 'weapon_aim' || input.isAiming;
+    const isReloadPreset = preset === 'reload';
+    const reloadProgress = isReloadPreset
+      ? (this.elapsed % 2.1) / 2.1
+      : (input.reloadProgress01 ?? 0);
+    const reloadBlend = isReloadPreset
+      ? Math.sin(Math.min(1, reloadProgress * 1.15) * Math.PI)
+      : (input.leftHandReloadBlend01 ?? 0);
+    const reloadTilt = isReloadPreset
+      ? Math.sin(reloadProgress * Math.PI)
+      : (input.reloadTilt01 ?? 0);
+    const isReloading = isReloadPreset || reloadBlend > 0.02;
+    const isAim = !isReloading && (preset === 'weapon_aim' || input.isAiming);
     const isWeaponReady = preset === 'weapon_ready';
-    const isWeatherReact = preset === 'weather_react' || (input.weatherRain && speed < 0.3 && !isAim);
+    const isWeatherReact = preset === 'weather_react' || (input.weatherRain && speed < 0.3 && !isAim && !isReloading);
+    const equipOffset = input.equipOffset01 ?? 0;
 
     if (isSwimming) {
       this.gaitPhase += safeDt * 4.4;
@@ -1718,6 +1828,8 @@ export class CamJonesCharacter {
       legSwingR = -Math.sin(this.gaitPhase) * 0.48;
       kneeBendL = 0.35;
       kneeBendR = 0.35;
+      anklePitchL = 0.45;
+      anklePitchR = 0.45;
       armPitchL = -1.6 + Math.cos(this.gaitPhase) * 0.65;
       armPitchR = -1.6 - Math.cos(this.gaitPhase) * 0.65;
       elbowBendL = -0.5;
@@ -1731,6 +1843,8 @@ export class CamJonesCharacter {
       legSwingR = -0.05;
       kneeBendL = 0.12;
       kneeBendR = 0.12;
+      anklePitchL = 0.42;
+      anklePitchR = 0.42;
       armPitchL = -1.55;
       armPitchR = -1.65;
       elbowBendL = -1.05;
@@ -1740,8 +1854,10 @@ export class CamJonesCharacter {
       targetSpinePitch = 0.08;
       legSwingL = -0.95;
       kneeBendL = 1.15;
+      anklePitchL = -0.18;
       legSwingR = 0.35;
       kneeBendR = 1.45;
+      anklePitchR = 0.45;
       armPitchL = -0.75;
       armPitchR = -0.95;
       elbowBendL = -0.9;
@@ -1753,6 +1869,8 @@ export class CamJonesCharacter {
         this.gaitPhase += safeDt * speed * 2.1;
         legSwingL = -0.55 + Math.sin(this.gaitPhase) * 0.45;
         legSwingR = -0.55 - Math.sin(this.gaitPhase) * 0.45;
+        anklePitchL = -Math.sin(this.gaitPhase) * 0.18;
+        anklePitchR = Math.sin(this.gaitPhase) * 0.18;
       } else {
         legSwingL = -0.6;
         legSwingR = -0.45;
@@ -1765,23 +1883,32 @@ export class CamJonesCharacter {
       legSwingR = 0.28;
       kneeBendL = 0.72;
       kneeBendR = 0.42;
+      anklePitchL = 0.24;
+      anklePitchR = 0.18;
       armPitchL = -0.65;
       armPitchR = -0.55;
     } else if (speed > 0.15) {
       const strideFreq = speed > 5.0 ? 2.15 : 2.35;
       this.gaitPhase += safeDt * speed * strideFreq;
-      const amp = Math.min(0.82, 0.28 + speed * 0.085);
-      const bob = Math.abs(Math.sin(this.gaitPhase)) * (speed > 5 ? 0.055 : 0.032);
+      const amp = Math.min(0.84, 0.26 + speed * 0.086);
+      const bob = Math.abs(Math.sin(this.gaitPhase)) * (speed > 5 ? 0.052 : 0.03);
       targetPelvisY = 0.95 + bob;
-      targetSpinePitch = speed > 5.0 ? 0.2 : 0.08;
-      targetSpineYaw = Math.sin(this.gaitPhase) * 0.09;
+      targetPelvisYaw = -Math.sin(this.gaitPhase) * 0.075;
+      targetPelvisRoll = Math.sin(this.gaitPhase) * 0.032;
+      targetSpinePitch = speed > 5.0 ? 0.21 : 0.08;
+      targetSpineYaw = Math.sin(this.gaitPhase) * 0.105;
+      // Natural banking when strafing laterally
+      targetSpineRoll = THREE.MathUtils.clamp(-input.strafeSpeed * 0.032, -0.14, 0.14);
 
       legSwingL = Math.sin(this.gaitPhase) * amp;
       legSwingR = -Math.sin(this.gaitPhase) * amp;
+      // Heel-strike & push-off knee/ankle coordination prevents stiff-foot sliding
       kneeBendL = Math.max(0.06, Math.cos(this.gaitPhase) * amp * 1.15);
       kneeBendR = Math.max(0.06, -Math.cos(this.gaitPhase) * amp * 1.15);
+      anklePitchL = -legSwingL * 0.35 + (kneeBendL > 0.4 ? 0.22 : -0.06);
+      anklePitchR = -legSwingR * 0.35 + (kneeBendR > 0.4 ? 0.22 : -0.06);
 
-      if (speed > 5.2 && !isAim) {
+      if (speed > 5.2 && !isAim && !isReloading) {
         armPitchL = -0.78 + Math.sin(this.gaitPhase) * 0.22;
         armYawL = -0.48;
         elbowBendL = -1.2;
@@ -1790,12 +1917,54 @@ export class CamJonesCharacter {
         elbowBendR = -1.15;
       }
     } else {
+      // Natural breathing + subtle weight shift between hips
       targetPelvisY = CAM_ANATOMY.pelvisY + breathe * 0.005;
-      targetSpineYaw = Math.sin(this.elapsed * 0.6) * 0.03;
-      targetHeadYaw = Math.sin(this.elapsed * 0.42) * 0.05;
+      targetPelvisRoll = weightShift * 0.65;
+      targetSpineRoll = -weightShift * 0.55;
+      targetSpineYaw = Math.sin(this.elapsed * 0.58) * 0.032;
+      targetHeadYaw = Math.sin(this.elapsed * 0.42) * 0.055;
     }
 
-    if (isAim) {
+    // Subtle upper-body lead during camera yaw turning
+    if (input.turnRate) {
+      targetHeadYaw += THREE.MathUtils.clamp(input.turnRate * 0.09, -0.22, 0.22);
+      targetSpineYaw += THREE.MathUtils.clamp(input.turnRate * 0.04, -0.12, 0.12);
+    }
+
+    // Weapon handling / Aim / Reload / Equip choreography
+    if (isReloading) {
+      targetSpineYaw += 0.18;
+      targetHeadPitch += 0.14 * reloadTilt;
+      targetHeadYaw -= 0.12 * reloadTilt;
+      // Right hand tilts carbine slightly inward/upward to present magazine well cleanly
+      armPitchR = -1.04 - reloadTilt * 0.12;
+      armYawR = 0.22 + reloadTilt * 0.14;
+      elbowBendR = -1.02;
+      wristRollR = reloadTilt * 0.36;
+
+      // Left hand choreographs reach to magazine well -> lower pouch -> reinsert -> action cycle
+      if (reloadProgress < 0.36) {
+        // Reaching to magazine well & detaching magazine
+        armPitchL = -1.02;
+        armYawL = -0.48;
+        elbowBendL = -1.12;
+      } else if (reloadProgress < 0.58) {
+        // Reaching down to chest carrier magazine pouch
+        armPitchL = -0.52;
+        armYawL = -0.35;
+        elbowBendL = -1.36;
+      } else if (reloadProgress < 0.76) {
+        // Raising fresh magazine into magwell
+        armPitchL = -1.06;
+        armYawL = -0.50;
+        elbowBendL = -1.10;
+      } else {
+        // Reaching to receiver/charging handle for action confirmation
+        armPitchL = -1.18;
+        armYawL = -0.42;
+        elbowBendL = -0.96;
+      }
+    } else if (isAim) {
       targetSpineYaw = 0.22;
       targetHeadYaw = -0.16;
       armPitchR = -1.32 - input.recoilKick * 0.28;
@@ -1806,10 +1975,10 @@ export class CamJonesCharacter {
       elbowBendL = -0.88;
     } else if (isWeaponReady) {
       targetSpineYaw = 0.14;
-      armPitchR = -0.86;
+      armPitchR = -0.86 - input.recoilKick * 0.18;
       armYawR = 0.14;
       elbowBendR = -0.92;
-      armPitchL = -0.82;
+      armPitchL = -0.82 - input.recoilKick * 0.15;
       armYawL = -0.46;
       elbowBendL = -0.98;
     } else if (isInteract) {
@@ -1823,6 +1992,12 @@ export class CamJonesCharacter {
       elbowBendL = -1.35;
     }
 
+    // Lower arms cleanly during weapon equip draw
+    if (equipOffset > 0.01) {
+      armPitchR += equipOffset * 0.65;
+      armPitchL += equipOffset * 0.45;
+    }
+
     const k = 12;
     this.posePelvisY = THREE.MathUtils.damp(this.posePelvisY, targetPelvisY, k, safeDt);
     this.posePelvisPitch = THREE.MathUtils.damp(this.posePelvisPitch, targetPelvisPitch, k, safeDt);
@@ -1833,8 +2008,15 @@ export class CamJonesCharacter {
 
     this.pelvis.position.y = this.posePelvisY;
     this.pelvis.rotation.x = this.posePelvisPitch;
+    this.pelvis.rotation.y = THREE.MathUtils.damp(this.pelvis.rotation.y, targetPelvisYaw, k, safeDt);
+    this.pelvis.rotation.z = THREE.MathUtils.damp(this.pelvis.rotation.z, targetPelvisRoll, k, safeDt);
+
     this.spine.rotation.x = this.poseSpinePitch;
     this.spine.rotation.y = this.poseSpineYaw;
+    this.spine.rotation.z = THREE.MathUtils.damp(this.spine.rotation.z, targetSpineRoll, k, safeDt);
+
+    // Subtle chest ribcage breathing expansion on real Chest bone (no distortion of child gear)
+    this.chest.rotation.x = breathe * 0.015 - input.recoilKick * 0.06;
     this.head.rotation.x = this.poseHeadPitch;
     this.head.rotation.y = this.poseHeadYaw;
 
@@ -1842,17 +2024,59 @@ export class CamJonesCharacter {
     this.hipR.rotation.x = THREE.MathUtils.damp(this.hipR.rotation.x, legSwingR, k, safeDt);
     this.kneeL.rotation.x = THREE.MathUtils.damp(this.kneeL.rotation.x, kneeBendL, k, safeDt);
     this.kneeR.rotation.x = THREE.MathUtils.damp(this.kneeR.rotation.x, kneeBendR, k, safeDt);
+    this.ankleL.rotation.x = THREE.MathUtils.damp(this.ankleL.rotation.x, anklePitchL, k, safeDt);
+    this.ankleR.rotation.x = THREE.MathUtils.damp(this.ankleR.rotation.x, anklePitchR, k, safeDt);
+
+    this.shoulderR.rotation.x = THREE.MathUtils.damp(this.shoulderR.rotation.x, armPitchR, k, safeDt);
+    this.shoulderR.rotation.y = THREE.MathUtils.damp(this.shoulderR.rotation.y, armYawR, k, safeDt);
+    this.elbowR.rotation.x = THREE.MathUtils.damp(this.elbowR.rotation.x, elbowBendR, k, safeDt);
+    this.wristR.rotation.z = THREE.MathUtils.damp(this.wristR.rotation.z, wristRollR, k, safeDt);
 
     this.shoulderL.rotation.x = THREE.MathUtils.damp(this.shoulderL.rotation.x, armPitchL, k, safeDt);
     this.shoulderL.rotation.y = THREE.MathUtils.damp(this.shoulderL.rotation.y, armYawL, k, safeDt);
     this.elbowL.rotation.x = THREE.MathUtils.damp(this.elbowL.rotation.x, elbowBendL, k, safeDt);
 
-    this.shoulderR.rotation.x = THREE.MathUtils.damp(this.shoulderR.rotation.x, armPitchR, k, safeDt);
-    this.shoulderR.rotation.y = THREE.MathUtils.damp(this.shoulderR.rotation.y, armYawR, k, safeDt);
-    this.elbowR.rotation.x = THREE.MathUtils.damp(this.elbowR.rotation.x, elbowBendR, k, safeDt);
+    // --- 2-BONE ANALYTICAL LEFT-ARM IK ONTO WEAPON FOREGRIP/HANDGUARD ---
+    // Active whenever Cam is gripping a weapon (and smoothly releases during reload/swim/interact/weather)
+    const allowLeftIk =
+      Boolean(input.leftHandIkTargetWorld) &&
+      !isSwimming &&
+      !isInteract &&
+      !isWeatherReact &&
+      speed < 5.2 &&
+      equipOffset < 0.25;
+
+    if (allowLeftIk && input.leftHandIkTargetWorld) {
+      const ikBlend = THREE.MathUtils.clamp(1.0 - reloadBlend, 0, 1);
+      if (ikBlend > 0.02) {
+        this.root.updateMatrixWorld(true);
+        // Compute natural outward-downward elbow pole vector in world space
+        this.root.getWorldDirection(this.characterForwardW);
+        this.characterRightW.crossVectors(this.characterUpW, this.characterForwardW).normalize();
+        this.shoulderL.getWorldPosition(this.ikPoleLWorld);
+        this.ikPoleLWorld
+          .addScaledVector(this.characterRightW, 0.36)
+          .addScaledVector(this.characterUpW, -0.26)
+          .addScaledVector(this.characterForwardW, -0.08);
+
+        this.ikTargetWorld.copy(input.leftHandIkTargetWorld);
+        applyArmTwoBoneIK(
+          this.shoulderL,
+          this.elbowL,
+          this.ikTargetWorld,
+          this.ikPoleLWorld,
+          this.rig.upperArmLength,
+          this.rig.lowerArmLength,
+          ikBlend
+        );
+      }
+    }
   }
 
   public dispose(): void {
+    if (this.skeletonHelper) {
+      this.skeletonHelper.dispose();
+    }
     this.disposableGeometries.forEach((g) => g.dispose());
     this.disposableMaterials.forEach((m) => m.dispose());
     this.disposableTextures.forEach((t) => t.dispose());

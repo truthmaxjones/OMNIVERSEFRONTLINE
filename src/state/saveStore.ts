@@ -168,6 +168,13 @@ export function createDefaultSaveState(): SaveState {
       adsToggle: false,
       audioMuted: false,
       masterVolume: 0.75,
+      audioVolumes: {
+        weapons: 0.9,
+        foley: 0.8,
+        ambience: 0.65,
+        ui: 0.7,
+        cinematic: 0.85,
+      },
     },
     environment: {
       weather: 'clear',
@@ -221,7 +228,14 @@ export function deserializeSaveState(raw: string | null): SaveState {
     return {
       version: 1,
       graphics: { ...defaults.graphics, ...(parsed.graphics ?? {}) },
-      controls: { ...defaults.controls, ...(parsed.controls ?? {}) },
+      controls: {
+        ...defaults.controls,
+        ...(parsed.controls ?? {}),
+        audioVolumes: {
+          ...defaults.controls.audioVolumes!,
+          ...(parsed.controls?.audioVolumes ?? {}),
+        },
+      },
       environment: { ...defaults.environment, ...(parsed.environment ?? {}) },
       camAppearance: { ...defaults.camAppearance, ...(parsed.camAppearance ?? {}) },
       savedOutfits:

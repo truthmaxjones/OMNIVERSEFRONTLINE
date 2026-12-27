@@ -23,7 +23,18 @@ export type CharacterAnimPreset =
   | 'swim'
   | 'weapon_ready'
   | 'weapon_aim'
+  | 'reload'
   | 'weather_react';
+
+export type FireMode = 'semi' | 'burst' | 'auto' | 'pump' | 'bolt';
+
+export interface AudioCategoryVolumes {
+  weapons: number; // 0 - 1
+  foley: number; // 0 - 1
+  ambience: number; // 0 - 1
+  ui: number; // 0 - 1
+  cinematic: number; // 0 - 1
+}
 
 export type FacialExpression =
   | 'neutral'
@@ -70,6 +81,7 @@ export interface ControlSettings {
   adsToggle: boolean;
   audioMuted: boolean;
   masterVolume: number; // 0 - 1
+  audioVolumes?: AudioCategoryVolumes;
 }
 
 export type WeatherCondition = 'clear' | 'overcast' | 'rain' | 'fog';

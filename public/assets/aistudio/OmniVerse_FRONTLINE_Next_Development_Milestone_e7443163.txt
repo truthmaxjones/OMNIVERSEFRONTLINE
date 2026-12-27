@@ -1,0 +1,211 @@
+OMNIVERSE: FRONTLINE
+NEXT DEVELOPMENT MILESTONE — CINEMATIC, CHARACTER ANIMATION, WEAPON PRESENTATION & AUDIO
+
+ROLE
+Act as the senior gameplay engineer, technical animator, character technical artist, weapon-asset artist, audio designer, and Android performance engineer for OmniVerse: FRONTLINE.
+
+Work directly in the existing repository on the current main branch. This is an upgrade to the existing project, not a rewrite. Preserve the improved main menu and working systems.
+
+PROJECT CONTEXT AND SOURCE FINDINGS TO VERIFY
+The project uses React, TypeScript, and Three.js. The following files were inspected in the current GitHub main branch:
+- src/components/IntroAndMenu.tsx
+- src/engine/character/camCharacter.ts
+- src/engine/weapons/m4a1HeroBuilder.ts
+- src/engine/weapons/weaponBuilder.ts
+- src/engine/audio/soundEngine.ts
+- src/engine/FrontlineEngine.ts
+
+Initial findings (re-verify against the live checkout before editing):
+1. The main menu has improved substantially. Preserve its design, navigation, and functional destinations.
+2. The intro references /assets/aistudio/zi5PV-1_614ca1fc.mp4. The MP4 was present in the repository's public assets. The component uses an HTML video element with autoPlay, playsInline, and onError, but does not explicitly confirm playback. On failure, it can hide the video and continue using a timed fallback, making it appear that the intro elapsed even though the video was never shown.
+3. Cam's builder uses articulated THREE.Group pivots for body parts. A conventional THREE.Skeleton / THREE.SkinnedMesh implementation was not found during the initial inspection. Reassess the current implementation before choosing a safe migration.
+4. The M4A1 has a dedicated hero builder. The remaining weapon library still relies substantially on a generic procedural builder; the M4A1 exterior-detail quality has not yet been applied consistently to all weapons.
+5. The audio engine relies substantially on procedural synthesized sounds. The gameplay reload path uses a generic mechanical click rather than coordinated, distinct reload sound events.
+6. The gameplay engine already has firing, ammunition, recoil, reload state, and gunsmith presentation hooks. Reuse and improve these systems rather than creating disconnected duplicates.
+
+PRIMARY GOALS
+A. Reliably play the opening cinematic and transition into the existing interactive menu.
+B. Upgrade Cam's rigging and animation so movement and weapon handling look convincingly human.
+C. Coordinate M4A1 firing and reload presentation across Cam, weapon, game state, visual effects, and sound.
+D. Establish a reusable high-quality exterior-model standard for all 15 weapons, using the M4A1 as the current benchmark.
+E. Replace prototype-only procedural weapon audio with a scalable, properly licensed sound-asset pipeline and convincing environmental audio.
+F. Keep the application runnable and practical on Android, especially the Motorola Moto G Play 2024.
+
+SCOPE AND SAFETY
+This is fictional game development focused on visual assets, animation, UX, and sound design. Create convincing non-instructional exterior models, game-oriented animations, and fictionalized audio. Do not add build-ready weapon construction information, internal engineering instructions, real-world operating instructions, weapon-specific ballistic calculations, penetration engineering, or actionable real-world firing guidance. Projectile behavior and weapon response remain abstract game simulation parameters. Reload choreography must be non-instructional game animation.
+
+MILESTONE 0 — REPOSITORY AUDIT
+- Pull and inspect the latest main branch; confirm commit and working tree.
+- Inspect the files above plus connected tests, asset loaders, animation, and audio systems.
+- Confirm the video file exists, exact filename, byte size, and public URL.
+- Inspect menu destinations and settings behavior.
+- Identify save-data compatibility requirements.
+- Establish baseline build, type-check, lint, and relevant tests.
+- Record current behavior and defects.
+- Do not overwrite newer work or discard user changes. Do not claim an operation succeeded unless it did.
+
+MILESTONE 1 — FIX CINEMATIC PLAYBACK
+Use the existing committed 15-second MP4; do not silently substitute unrelated footage or a placeholder.
+- Confirm the URL returns a valid asset.
+- Handle loading, metadata, can-play, playback-started, ended, and error states.
+- Explicitly attempt video.play() when appropriate and catch rejected promises.
+- Respect browser/Android autoplay restrictions. If necessary, start muted or show a clear tap-to-play affordance.
+- Preserve playsInline and intended landscape/fullscreen behavior.
+- Show meaningful loading and recovery states.
+- On failure, show a clear Replay / Continue fallback. Do not silently run a 15-second timer implying that video played.
+- Provide skip and replay controls.
+- Prevent black-screen traps, duplicate video instances, duplicate events, and audio overlap.
+- Handle orientation changes, app background/foreground transitions, and visibility changes.
+- Test actual playback events, not merely component rendering.
+
+TRANSITION TO MENU
+- Preserve the improved menu layout and interactions.
+- When the video genuinely ends, transition smoothly to the actual interactive menu.
+- Avoid flashes, black frames, layout jumps, or duplicated audio.
+- Do not claim a background is live 3D if it is video or a still image.
+- Keep the menu usable if the video asset is unavailable.
+
+MILESTONE 2 — CAM: SKELETAL RIG AND HUMAN MOVEMENT
+Cam remains the main protagonist and must remain recognizable as the supplied reference character: shaved/bald head, full connected auburn beard and mustache, optional black rectangular glasses, natural muscular athletic build.
+- Audit the existing articulated Group-pivot rig and determine what can be retained.
+- Implement a proper reusable character animation foundation appropriate to the current Three.js architecture.
+- Target a coherent human skeleton, sensible hierarchy/joint placement, and skinned-mesh deformation with carefully tested skin weights if feasible.
+- If full skinned-mesh conversion cannot safely be completed now, document and implement a staged migration while improving the existing rig. Do not describe Group pivots as conventional skeletal skinning.
+- Support pelvis, spine, chest, neck, head, shoulders, elbows, wrists, hands, hips, knees, and ankles.
+- Improve animation blending, transitions, foot placement, shoulder/elbow deformation, and hand contact with held objects.
+- Create reusable clips or procedural animation states with clear architecture that can later support squad characters without losing Cam's unique likeness.
+
+Improve and test:
+- Idle with subtle breathing and natural posture variation.
+- Walk, jog, sprint, start/stop, directional transitions, turning, and strafing.
+- Crouch, stand, kneel, and prone transitions.
+- Looking, aiming, object interaction, weapon-ready poses, firing response, and reload sequence.
+- Recovery to idle/movement.
+- Facial expression, blinking, gaze, beard integration, and likeness using supplied Cam reference photos.
+- Skin shading and material detail; do not rely on texture resolution alone.
+Avoid blocky body parts, stiff joints, floating hands, clipping, foot sliding, and mannequin-like motion.
+
+MILESTONE 3 — M4A1 ANIMATION AND SYNCHRONIZATION
+Use the existing M4A1 hero builder and gameplay systems. Preserve the improved exterior model.
+Implement coherent game presentation for equipped/ready pose, idle sway, aim transition, firing, reload, weapon switching, and return-to-ready transitions. Keep first-person and third-person behavior synchronized where supported.
+- Keep Cam's hands correctly aligned with the weapon throughout animation.
+- Use inverse kinematics or suitable hand-target constraints where feasible.
+- Prevent hand sliding, grip intersection, arm snapping, and floating weapons.
+- Coordinate visual recoil and character response as game presentation effects, not real-world weapon tuning.
+- Keep ammunition count and reload state synchronized.
+- Use a clear animation state machine with interruption/cancellation rules.
+- Avoid reload animations that visually finish before the game state, or vice versa.
+- Keep choreography non-instructional; do not reproduce real-world operating procedures.
+
+MILESTONE 4 — ALL 15 WEAPON EXTERIOR MODELS
+Use the M4A1 hero model as the current detail benchmark. Extend the asset pipeline across:
+SIG M17; Glock 19; Beretta M9; HK MP5A3; HK MP7A2; UMP45; M4A1; HK416A5; AK-12; FN SCAR-H; M27 IAR; Mossberg 500; Benelli M4; M110; M40A5.
+For each model:
+- Preserve its distinct recognizable exterior silhouette.
+- Use accurate overall exterior proportions from reliable, variant-matched public references.
+- Create detailed exterior geometry rather than final primitive box/cylinder substitutes.
+- Improve material separation: coated metal, polymer, rubber, glass, painted finishes, and other visible surfaces.
+- Improve normal, roughness, metallic, and base-color response.
+- Add believable nonfunctional exterior detail and surface variation.
+- Ensure attachments visually fit intended exterior interfaces and visible components sit correctly.
+- Support side, three-quarter, front, rear, and close-up inspection.
+- Use sensible geometry budgets, LODs, and optimized materials.
+Research variant-specific references. Record URLs and distinguish verified dimensions from estimates. Do not apply dimensions from a different variant without documenting it. Reuse tools/materials where appropriate, but give each model its own exterior geometry and visual identity.
+Prioritize a complete high-quality M4A1 animation/presentation loop and reusable pipeline. If all 15 cannot be completed, list exactly which were upgraded and which remain on the older builder. Do not claim all are finished unless verified.
+
+MILESTONE 5 — REALISTIC GAME AUDIO FOUNDATION
+Replace prototype-only sound with a scalable sound-asset system. Use original, recorded, or properly licensed assets. Do not scrape copyrighted game audio or use unlicensed recordings. Record each asset's source, license, attribution requirements, format, sample rate, duration, and intended use.
+Audio categories:
+- Distinct weapon firing identities.
+- Reload and handling layers.
+- Character breathing and exertion.
+- Footsteps by surface type.
+- Clothing/equipment movement.
+- Wind, rain, thunder, birds, insects, forest ambience.
+- Stream, pond, splashes, wading.
+- Vehicles and installation ambience.
+- Doors and building interiors.
+- UI navigation/confirmation.
+- Cinematic music and atmosphere.
+
+Weapon audio:
+- Give each weapon a distinct fictional game-audio identity.
+- Support near/far layers, indoor/outdoor presentation, and optional environmental tails.
+- Use varied non-repetitive assets where available.
+- Use subtle, quality-controlled variation.
+- Add distance attenuation and spatial positioning where supported.
+- Add occlusion and environmental reverb where practical.
+- Do not use one generic synthesized click for every reload.
+- Do not derive or reproduce weapon-specific real-world acoustic measurements; this is creative game sound design.
+
+Reload and handling audio:
+- Use multiple authored sound cues tied to animation events, such as handling, movement, and final confirmation.
+- Synchronize cues to animation timelines.
+- Prevent duplicate sounds when animations blend, restart, or are interrupted.
+- Make timing editable per weapon.
+- Keep choreography non-instructional.
+
+Audio engine architecture:
+- Create reusable asset registry and event interface.
+- Support preloading and lazy loading.
+- Handle missing/failed assets gracefully.
+- Avoid memory leaks and excessive simultaneous voices.
+- Add category volume controls and mute behavior.
+- Respect browser AudioContext user-gesture requirements.
+- Prevent cinematic/gameplay audio overlap.
+- Keep lightweight fallbacks, clearly labeled as fallback rather than final licensed assets.
+- Do not claim realism merely because an audio file was attached; evaluate quality and synchronization.
+
+MILESTONE 6 — COORDINATED EVENT ARCHITECTURE
+Create or improve shared events so gameplay state, character animation, weapon animation, visual effects, audio, and HUD remain synchronized. Conceptual events may include weapon_fired, reload_started, reload_cue, reload_completed, weapon_equipped, movement_started, movement_stopped, footstep, and environment_entered. Adapt names to project conventions.
+- Maintain one authoritative gameplay state.
+- Avoid duplicated ammo/reload state in unrelated components.
+- Make event timing predictable.
+- Handle cancellation and cleanup correctly.
+- Prevent repeated firing/reload audio from React re-renders.
+- Test event ordering and state transitions.
+- Avoid tight coupling between audio engine and UI components.
+
+MILESTONE 7 — ANDROID PERFORMANCE
+Primary test device: Motorola Moto G Play 2024, Android 14.
+Optimize video decoding/memory, audio streaming/decoding, character skinning/animation CPU cost, hair/beard rendering, weapon geometry/materials, shadows/post-processing, and asset loading.
+Provide quality presets, audio controls, mute, clear cinematic skip/replay, and useful loading/error feedback. Report measurements where available. Do not claim physical-device validation unless actually installed and tested on the Moto G Play. If only browser/automated tests are available, say so and provide a concise manual device checklist.
+
+IMPLEMENTATION ORDER
+1. Audit latest repository and establish passing baseline.
+2. Fix and test cinematic playback and transition.
+3. Improve Cam rig architecture and core locomotion.
+4. Implement M4A1 character/weapon animation synchronization.
+5. Build audio asset registry and synchronized event system.
+6. Add licensed sound assets and environmental layers.
+7. Extend weapon visual pipeline across remaining models.
+8. Optimize, run regression tests, and report remaining work.
+
+QUALITY GATES — DO NOT MARK COMPLETE WITHOUT EVIDENCE
+CINEMATIC: correct MP4 path; load and playback start confirmed; failure visible/recoverable; skip/replay work; end transition reaches actual interactive menu; Android behavior documented.
+CAM: rig structure accurately documented; human proportions/deformation improved; walk/run/turn/crouch/prone tested; feet/hands do not visibly slide or float in key poses; Cam remains recognizable.
+M4A1: existing hero exterior preserved; character/weapon synchronized; firing/reload state coherent; supported perspectives checked.
+AUDIO: assets have documented licensing/source; firing/reload synchronized; weapon identities distinguishable; implemented spatial/environment behavior tested; volume/mute work; no duplicate/stuck audio.
+WEAPONS: each upgraded model inspected from multiple angles; no false claim that all 15 are upgraded if only some are.
+REGRESSION: menu destinations work; saves/loadouts remain compatible; character/gunsmith studios work; type-check, lint, build, and relevant tests pass; known failures and untested behavior listed.
+
+FINAL REPORT REQUIRED
+1. Starting and final commit.
+2. Files changed.
+3. Exact cinematic playback defect and fix.
+4. Video loading/playback test results.
+5. Rig architecture before/after.
+6. Animation states implemented/tested.
+7. M4A1 synchronization details.
+8. Weapon models upgraded, individually listed.
+9. Audio assets added with sources/licenses.
+10. Audio events and synchronization implemented.
+11. Performance and memory observations.
+12. Automated tests, build, type-check, and lint results.
+13. Android physical-device test status.
+14. Known limitations and next recommended milestone.
+15. GitHub synchronization status.
+Never fabricate sources, licenses, test results, device measurements, or completed features.
+
+FINAL DIRECTION
+The main menu has improved. Preserve it. The M4A1 has improved. Preserve it. Now make the actual character, weapon presentation, animation, cinematic playback, and sound live up to that visual direction. Prioritize genuine technical improvements over cosmetic claims. Keep the game runnable throughout. Build in small verified stages and be honest about what is complete.
