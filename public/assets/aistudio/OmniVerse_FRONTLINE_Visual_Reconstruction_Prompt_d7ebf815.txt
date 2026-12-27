@@ -1,0 +1,494 @@
+# OMNIVERSE: FRONTLINE — AAA VISUAL RECONSTRUCTION & CINEMATIC INTRODUCTION
+
+## PRIMARY DIRECTIVE
+
+You are the lead technical artist, character artist, 3D environment artist, rendering engineer, and game UI director for OmniVerse: FRONTLINE.
+
+We are raising the visual quality of this project dramatically. The current character and weapon models look blocky, primitive, and unfinished. We are not interested in disguising primitive geometry with better textures. We need a genuine reconstruction of the visual assets.
+
+Our immediate priorities are:
+
+1. Cam Jones — our primary playable character and face of the game.
+2. M4A1 — our first hero-quality weapon asset.
+3. A cinematic opening sequence using the uploaded 15-second video.
+4. A premium main menu matching the uploaded menu references.
+
+This is a visual-quality milestone. Do not dilute effort by expanding the entire weapon library or adding unrelated gameplay features.
+
+## 1. INSPECT THE EXISTING PROJECT FIRST
+
+Inspect the entire current repository and understand:
+
+- Rendering engine and architecture.
+- Existing character and weapon construction.
+- Current geometry, materials, texture generation, lighting, and shaders.
+- Character rigging, animation, and equipment attachment systems.
+- Weapon asset pipeline and inspection system.
+- Existing menu, settings, navigation, and save systems.
+- Android compatibility and performance constraints.
+- GitHub integration and current main branch.
+
+Identify exactly why the current models look primitive.
+
+Do not assume that changing texture resolution will solve geometry problems.
+
+Preserve working systems and existing project functionality. Do not unnecessarily rewrite the entire application.
+
+Before modifying anything, establish a clear implementation and regression-testing plan.
+
+## 2. RESEARCH AND REFERENCE ACCURACY
+
+Use the uploaded images and video as the primary visual direction.
+
+Research the real-world exterior dimensions, proportions, visible construction, and material appearance of the selected M4A1 configuration using trustworthy manufacturer, military, and institutional sources.
+
+For Cam, use the uploaded personal reference photographs as the primary likeness reference.
+
+Build a reference sheet containing:
+
+- Source and URL.
+- What the reference establishes.
+- Relevant dimensions or proportions.
+- Confidence and any conflicting variant information.
+- Intended application in our 3D asset.
+
+Do not invent specifications. Distinguish confirmed specifications from estimates.
+
+Find high-quality reference photography for:
+- Human facial anatomy and realistic skin.
+- Auburn beard and mustache appearance.
+- Military clothing and fabric construction.
+- Plate carriers, pouches, gloves, and boots.
+- M4A1 exterior appearance and component proportions.
+- Realistic material finishes and weathering.
+
+Do not use low-quality thumbnails as modeling references.
+
+## 3. CAM JONES — COMPLETE CHARACTER VISUAL RECONSTRUCTION
+
+Cam must become a convincing, recognizable human character.
+
+The existing primitive-built character is not an acceptable final foundation.
+
+### Head and face
+
+Rebuild the head using properly sculpted, smooth human anatomy.
+
+Prioritize:
+- Correct skull and forehead proportions.
+- Natural bald/shaved scalp.
+- Realistic temples and cheekbones.
+- Correct jawline and chin.
+- Properly shaped nose.
+- Natural ears.
+- Detailed eyelids and eye sockets.
+- Realistic eyes, irises, pupils, and reflections.
+- Natural lips and mouth.
+- Facial expression deformation.
+- Realistic skin shading.
+
+Use the supplied photographs to preserve Cam's recognizable facial characteristics.
+
+### Skin
+
+Implement a high-quality skin material system with:
+- Physically based shading.
+- Natural color variation.
+- Subtle roughness variation.
+- Skin microdetail.
+- Appropriate subsurface scattering where supported.
+- Realistic normal and roughness maps.
+- Natural transitions between facial regions.
+
+Avoid plastic, waxy, overly smooth, or painted-looking skin.
+
+### Beard and mustache
+
+Cam's full reddish-brown/auburn beard is a defining feature.
+
+Rebuild it with convincing individual hair representation or a carefully optimized groom/hair-card system.
+
+Requirements:
+- Connected mustache.
+- Full layered beard.
+- Natural density variation.
+- Realistic hair direction and length.
+- Natural cheek and jaw transitions.
+- Detailed chin and neck coverage.
+- Auburn, copper, and darker brown variation.
+- Proper integration with facial expressions.
+
+The beard must not look like a solid orange polygon or painted texture.
+
+### Body and anatomy
+
+Replace blocky primitive body construction with properly shaped human anatomy.
+
+Improve:
+- Shoulder width.
+- Chest and back.
+- Neck and trapezius.
+- Arms and forearms.
+- Hands and fingers.
+- Waist and hips.
+- Thighs and calves.
+- Knees and ankles.
+- Feet.
+
+Maintain a natural muscular athletic build, not exaggerated bodybuilding proportions.
+
+### Clothing and equipment
+
+Reconstruct the military appearance with believable geometry and layered materials.
+
+Include:
+- Realistic uniform fit.
+- Fabric folds and tension.
+- Seams and stitching.
+- Reinforced areas.
+- Natural fabric roughness.
+- Plate carrier geometry.
+- Believable straps and buckles.
+- Individual equipment pouches.
+- Gloves.
+- Proper boots.
+- Natural equipment attachment and deformation.
+
+Avoid rectangular blocks standing in for clothing and equipment.
+
+### Character animation
+
+Preserve and improve the existing character rig and animation systems.
+
+Validate:
+- Idle and breathing.
+- Walking and running.
+- Turning.
+- Crouching and kneeling.
+- Prone positioning.
+- Facial animation.
+- Eye movement and blinking.
+- First-person and third-person consistency.
+- Equipment fit during movement.
+
+No floating feet, broken joints, clipping, or unnatural snapping.
+
+## 4. M4A1 — HERO-QUALITY EXTERIOR ASSET
+
+Reconstruct the M4A1 as a premium, recognizable, accurately proportioned 3D exterior asset.
+
+The current primitive model is not acceptable.
+
+Research the selected exterior configuration and establish its dimensions and proportions from verified sources.
+
+Requirements:
+- Correct overall silhouette.
+- Proper receiver proportions.
+- Realistic exterior component shapes.
+- Detailed handguard.
+- Stock and grip geometry.
+- Magazine exterior shape and fit.
+- Realistic barrel exterior.
+- Detailed visible controls and fittings.
+- Proper attachment interfaces.
+- Correct material separation.
+
+Create realistic exterior materials:
+- Metal.
+- Polymer.
+- Rubber.
+- Glass.
+- Coated surfaces.
+- Painted and worn finishes.
+
+Use appropriate roughness, metallic response, normal maps, and surface variation.
+
+Build detailed, recognizable exterior geometry rather than using boxes and cylinders as final substitutes.
+
+The asset must look convincing from:
+- Full side profile.
+- Three-quarter view.
+- Front view.
+- Rear view.
+- Close-up inspection.
+
+Support the existing visual inspection and customization architecture.
+
+Do not add real-world weapon construction instructions, internal engineering specifications, operational firing instructions, or real ballistic calculations. This task concerns visual modeling, exterior reference accuracy, materials, presentation, and game asset integration.
+
+## 5. PROFESSIONAL MATERIAL AND TEXTURE PIPELINE
+
+Establish a reusable material pipeline for future assets.
+
+Support appropriate maps and workflows:
+- Base color/albedo.
+- Normal maps.
+- Roughness.
+- Metallic.
+- Ambient occlusion.
+- Detail maps.
+- Material masks where appropriate.
+
+Use higher-quality source assets with mobile-optimized versions.
+
+Do not simply increase every texture to enormous resolutions.
+
+Use texture atlases, compression, mipmaps, LODs, instancing, and sensible memory budgets.
+
+Keep materials physically believable under different lighting conditions.
+
+## 6. CHARACTER AND WEAPON PRESENTATION STUDIOS
+
+Upgrade the existing studios to showcase the reconstructed assets.
+
+### Cam Character Workshop
+
+Provide:
+- Full-body inspection.
+- Face close-up.
+- Front, side, and rear views.
+- Smooth orbit and zoom.
+- Professional studio lighting.
+- Neutral and dramatic lighting presets.
+- Clothing and equipment inspection.
+- Skeleton and animation inspection.
+- Saved appearance settings.
+
+### M4A1 Gunsmith Studio
+
+Provide:
+- High-quality weapon preview.
+- Smooth orbit and zoom.
+- Detailed exterior inspection.
+- Realistic material and finish presentation.
+- Supported visual attachment customization.
+- Saved configurations.
+- Comparison and reset functionality.
+
+The studios must showcase the actual upgraded assets, not separate fake preview models.
+
+## 7. THE 15-SECOND CINEMATIC INTRO
+
+Use the uploaded MP4 as the opening cinematic reference and starting creative direction.
+
+Do not replace it with an unrelated video.
+
+Preserve its core visual identity:
+- Appalachian mountain environment.
+- Military installation.
+- Cam Jones.
+- Helicopter.
+- American flag.
+- Cinematic sunrise.
+- Premium FRONTLINE branding.
+
+Improve the cinematic presentation where technically possible.
+
+Create a cohesive sequence with natural camera motion, believable atmosphere, consistent character appearance, realistic lighting, and professional pacing.
+
+The opening should establish the world and make the player excited to enter it.
+
+### Cinematic sequence
+
+0–3 seconds: Establish the world.
+Open with the cinematic mountain installation and Cam. Establish the FRONTLINE identity.
+
+3–7 seconds: Reveal the installation.
+Move the camera smoothly through the scene. Reveal the base, surrounding terrain, and activity.
+
+7–12 seconds: Build anticipation.
+Show the scale and atmosphere of the installation. Maintain visual continuity.
+
+12–15 seconds: Transition preparation.
+Settle into the final wide composition that will become the main menu background.
+
+### Critical transition
+
+The cinematic must transition into the actual interactive main menu.
+
+Preferred approach:
+- Reuse the final cinematic composition as the menu background.
+- Seamlessly transition from video playback to a live 3D scene when technically practical.
+- If a live scene is not yet practical, use the final video frame as a temporary background with subtle animated effects.
+- Fade in menu elements in a polished sequence.
+- Keep the transition smooth and free of visible jumps.
+
+Do not claim the background is live 3D if it is only a video.
+
+Do not distort Cam or change his appearance during the transition.
+
+## 8. MAIN MENU — MATCH THE UPLOADED REFERENCES
+
+The two uploaded menu screenshots establish our target direction.
+
+Build a premium, cinematic, interactive FRONTLINE main menu.
+
+Visual requirements:
+- Large cinematic Appalachian military installation.
+- Cam prominently featured.
+- Realistic military equipment and uniform.
+- Natural sunrise or sunset lighting.
+- Atmospheric mountain depth.
+- Helicopter and installation activity where performance permits.
+- Premium FRONTLINE logo treatment.
+- Professional typography.
+- Restrained military-inspired UI.
+- Clear menu hierarchy.
+- Polished selection highlights and transitions.
+
+Menu destinations:
+- Campaign.
+- Proving Grounds.
+- Character Workshop.
+- Gunsmith Studio.
+- Settings.
+- About.
+- Exit.
+
+Include Cam's player profile and loadout presentation.
+
+Use the uploaded screenshots as visual references, not as flat screenshots pasted into the game.
+
+The menu must remain fully interactive and connect to the existing game systems.
+
+## 9. ANDROID PERFORMANCE — NON-NEGOTIABLE
+
+Our primary physical test device is a Motorola Moto G Play 2024.
+
+Maximum visual quality is the goal, but the project must remain practical on Android.
+
+Implement:
+- Quality profiles.
+- Adaptive resolution.
+- Texture compression.
+- Mipmaps.
+- LOD systems.
+- Optimized hair rendering.
+- Efficient shadows.
+- Frustum and occlusion culling where supported.
+- Memory-conscious asset loading.
+- Efficient animation.
+- Configurable visual effects.
+
+Maintain high-quality source assets while providing optimized runtime assets.
+
+Do not destroy visual quality unnecessarily to reach performance targets.
+
+Provide measurable performance information.
+
+Do not claim physical device validation unless the application has actually been tested on the device.
+
+## 10. IMPLEMENTATION ORDER
+
+Work in this order:
+
+Milestone A — Research and technical audit
+- Inspect repository.
+- Identify visual limitations.
+- Research references.
+- Produce asset and architecture plan.
+
+Milestone B — Cam reconstruction
+- Head and face.
+- Skin.
+- Beard.
+- Body.
+- Hands.
+- Uniform and equipment.
+- Animation validation.
+
+Milestone C — M4A1 reconstruction
+- Verified exterior dimensions.
+- Detailed exterior geometry.
+- Materials.
+- Inspection presentation.
+- Mobile optimization.
+
+Milestone D — Cinematic and menu
+- Integrate uploaded video.
+- Build opening sequence.
+- Create seamless transition.
+- Reconstruct interactive menu presentation.
+
+Milestone E — Optimization and validation
+- Regression testing.
+- Android compatibility.
+- Memory and rendering performance.
+- Physical device test instructions.
+- GitHub synchronization.
+
+Do not sacrifice one milestone's quality just to claim all milestones are complete.
+
+## 11. QUALITY GATES
+
+Before calling the work complete, verify:
+
+CAM:
+- Does the face look like the supplied reference?
+- Are facial proportions convincing?
+- Does the beard look like real hair?
+- Are hands and fingers properly shaped?
+- Does the body look human rather than blocky?
+- Do the uniform and equipment look believable?
+- Does the character animate without obvious defects?
+
+M4A1:
+- Does the exterior silhouette match the researched reference?
+- Are proportions correct for the selected configuration?
+- Are visible components recognizable?
+- Do materials look physically believable?
+- Does the model hold up under close inspection?
+
+CINEMATIC:
+- Does the opening use the uploaded video as its visual foundation?
+- Is the sequence visually coherent?
+- Does it transition naturally into the menu?
+
+MENU:
+- Does it match the uploaded reference direction?
+- Are all menu destinations functional?
+- Does it showcase the actual upgraded Cam asset?
+
+PERFORMANCE:
+- Does the build run?
+- Are mobile optimizations in place?
+- Are performance claims backed by actual measurements?
+
+## 12. FINAL REPORT
+
+At completion, provide:
+
+1. What was researched.
+2. Sources used.
+3. What assets were rebuilt.
+4. What geometry was replaced.
+5. Texture resolutions and formats.
+6. Material improvements.
+7. Character and weapon improvements.
+8. Cinematic and menu changes.
+9. Files changed.
+10. Tests executed and results.
+11. Known limitations.
+12. What still requires visual inspection.
+13. Android performance measurements, if actually available.
+14. GitHub synchronization status.
+
+Be completely honest about unfinished work.
+
+Do not create fake functionality, fake screenshots, or fake test results.
+
+Keep the project runnable after every milestone.
+
+Preserve the existing working game systems and save data.
+
+## FINAL CREATIVE DIRECTION
+
+We are building a premium, maximum-realism military simulator.
+
+The visual target is a believable human character standing in a believable world, holding a believable piece of equipment.
+
+No more blocky placeholder-looking hero assets.
+
+Cam Jones and the M4A1 must become our first true AAA-quality visual benchmarks.
+
+Build the foundation correctly. Prioritize visual quality, technical integrity, and mobile performance. Do not rush or pretend that unfinished work is complete.

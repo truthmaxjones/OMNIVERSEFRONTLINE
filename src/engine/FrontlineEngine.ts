@@ -21,6 +21,7 @@ import {
 } from '../types/game';
 import { getWeaponById, computeWeaponMetrics } from '../data/weapons';
 import { PbrMaterialLibrary } from './materials/pbrMaterialLibrary';
+import { TextureQualityTier } from './materials/heroTextures';
 import { CamJonesCharacter } from './character/camCharacter';
 import { buildProceduralWeapon, BuiltWeaponRig } from './weapons/weaponBuilder';
 import {
@@ -352,7 +353,11 @@ export class FrontlineEngine {
     this.scene.add(this.world.root);
 
     // 6. Cam Jones Character + Grounding Contact Shadow
-    this.camCharacter = new CamJonesCharacter(initial.camAppearance, this.isSoftwareGl);
+    this.camCharacter = new CamJonesCharacter(
+      initial.camAppearance,
+      this.isSoftwareGl,
+      this.getTextureQualityTier()
+    );
     this.scene.add(this.camCharacter.root);
 
     const contactGeo = new THREE.CircleGeometry(0.46, 20).rotateX(-Math.PI / 2);
@@ -506,8 +511,8 @@ export class FrontlineEngine {
     backdrop.position.y = 4.0;
     this.studioStageGroup.add(backdrop);
 
-    // Gunsmith workbench mount center
-    this.gunsmithPivot.position.set(0, 1.12, 0);
+    // Gunsmith workbench mount center (elevated so 30-rd STANAG mag & vertical foregrip clear bottom dock)
+    this.gunsmithPivot.position.set(0, 1.24, 0);
     this.studioStageGroup.add(this.gunsmithPivot);
   }
 
@@ -586,12 +591,12 @@ export class FrontlineEngine {
     }
     if (opts.cameraView) {
       const views: Record<WorkshopCameraView, { yaw: number; pitch: number; dist: number; y: number }> = {
-        full_front: { yaw: 0.08, pitch: 0.05, dist: 3.15, y: 0.88 },
-        three_quarter: { yaw: 0.52, pitch: 0.07, dist: 2.95, y: 0.9 },
-        side_profile: { yaw: Math.PI / 2, pitch: 0.04, dist: 2.95, y: 0.9 },
-        rear_gear: { yaw: Math.PI - 0.15, pitch: 0.07, dist: 2.95, y: 0.92 },
-        face_closeup: { yaw: 0.04, pitch: 0.02, dist: 0.82, y: 1.66 },
-        upper_body: { yaw: 0.25, pitch: 0.05, dist: 1.52, y: 1.36 },
+        full_front: { yaw: 0.08, pitch: 0.04, dist: 3.1, y: 0.9 },
+        three_quarter: { yaw: 0.48, pitch: 0.06, dist: 2.85, y: 0.92 },
+        side_profile: { yaw: Math.PI / 2, pitch: 0.04, dist: 2.85, y: 0.92 },
+        rear_gear: { yaw: Math.PI - 0.18, pitch: 0.06, dist: 2.85, y: 0.94 },
+        face_closeup: { yaw: 0.14, pitch: 0.02, dist: 0.68, y: 1.66 },
+        upper_body: { yaw: 0.28, pitch: 0.05, dist: 1.44, y: 1.38 },
       };
       const v = views[opts.cameraView];
       this.workshopGoalYaw = v.yaw;
@@ -619,9 +624,9 @@ export class FrontlineEngine {
       this.gunsmithAnimMode = opts.animMode;
     }
     if (opts.resetView) {
-      this.gunsmithYaw = -0.65;
-      this.gunsmithPitch = 0.14;
-      this.gunsmithDist = 1.1;
+      this.gunsmithYaw = 0.22;
+      this.gunsmithPitch = 0.1;
+      this.gunsmithDist = 1.05;
     }
   }
 
@@ -784,17 +789,24 @@ export class FrontlineEngine {
     );
   }
 
+  private getTextureQualityTier(): TextureQualityTier {
+    if (this.isSoftwareGl || this.graphics.preset === 'low') return 'low';
+    if (this.graphics.preset === 'high') return 'high';
+    return 'medium';
+  }
+
   private equipActiveSlotWeapon(): void {
     const cfg = this.getActiveWeaponConfig();
     const metrics = computeWeaponMetrics(cfg);
     this.ammoInMag = metrics.effectiveMagCapacity;
     this.reloading = false;
+    const tier = this.getTextureQualityTier();
 
     if (this.activeThirdPersonWeapon) {
       this.camCharacter.weaponMount.remove(this.activeThirdPersonWeapon.root);
       this.activeThirdPersonWeapon.dispose();
     }
-    this.activeThirdPersonWeapon = buildProceduralWeapon(cfg);
+    this.activeThirdPersonWeapon = buildProceduralWeapon(cfg, tier);
     // Angle rifle naturally across Cam's chest toward left support hand
     this.activeThirdPersonWeapon.root.rotation.set(Math.PI * 0.5, 0.44, 0);
     this.activeThirdPersonWeapon.root.position.set(0.02, -0.02, 0.06);
@@ -804,7 +816,7 @@ export class FrontlineEngine {
       this.fpRoot.remove(this.fpWeapon.root);
       this.fpWeapon.dispose();
     }
-    this.fpWeapon = buildProceduralWeapon(cfg);
+    this.fpWeapon = buildProceduralWeapon(cfg, tier);
     // Point FP weapon forward (-Z in camera space!)
     this.fpWeapon.root.rotation.set(0, Math.PI, 0);
     this.fpRoot.add(this.fpWeapon.root);
@@ -821,13 +833,18 @@ export class FrontlineEngine {
       finish: getWeaponById(weaponId).defaultFinish,
       weathering: 0.15,
     };
-    this.gunsmithWeapon = buildProceduralWeapon(cfg);
-    // Center horizontally along Z for balanced turntable inspection
+    this.gunsmithWeapon = buildProceduralWeapon(cfg, this.getTextureQualityTier());
+    // Center horizontally along X for balanced turntable inspection (muzzle pointing left like Colt reference)
     const def = getWeaponById(weaponId);
-    const scale = def.category === 'handgun' ? 2.1 : def.category === 'smg' ? 1.45 : 1.12;
+    const scale = def.category === 'handgun' ? 2.1 : def.category === 'smg' ? 1.45 : 1.18;
     this.gunsmithWeapon.root.scale.setScalar(scale);
-    this.gunsmithWeapon.root.rotation.y = Math.PI / 2;
-    this.gunsmithWeapon.root.position.set(-def.silhouette.bodyLength * 0.25 * scale, 0, 0);
+    if (weaponId === 'm4a1') {
+      this.gunsmithWeapon.root.rotation.y = -Math.PI / 2;
+      this.gunsmithWeapon.root.position.set(0.08 * scale, -0.02, 0);
+    } else {
+      this.gunsmithWeapon.root.rotation.y = Math.PI / 2;
+      this.gunsmithWeapon.root.position.set(-def.silhouette.bodyLength * 0.25 * scale, 0, 0);
+    }
     this.gunsmithPivot.add(this.gunsmithWeapon.root);
     this.gunsmithWeapon.setExplode(this.gunsmithExplodeCurrent);
   }
@@ -849,6 +866,8 @@ export class FrontlineEngine {
     });
 
     if (screen === 'character_workshop') {
+      this.camera.fov = 52;
+      this.camera.updateProjectionMatrix();
       this.camCharacter.root.visible = true;
       this.camCharacter.root.position.set(0, -45, 0);
       this.camCharacter.root.rotation.set(0, 0, 0);
@@ -857,34 +876,80 @@ export class FrontlineEngine {
       this.gunsmithPivot.visible = false;
       this.applyWorkshopLighting(this.workshopLighting);
     } else if (screen === 'gunsmith_studio') {
+      this.camera.fov = 46;
+      this.camera.updateProjectionMatrix();
       this.camCharacter.root.visible = false;
       this.camContactShadow.visible = false;
       this.gunsmithPivot.visible = true;
+      this.gunsmithYaw = 0.22;
+      this.gunsmithPitch = 0.1;
+      this.gunsmithDist = 1.05;
       this.rebuildGunsmithWeapon(this.gunsmithWeaponId);
       this.applyWorkshopLighting('studio_neutral');
-      // Slightly stronger studio key/rim separation so dark matte-oxide steel bevels pop
-      this.sunLight.intensity = 2.55;
-      this.hemiLight.intensity = 1.15;
-      this.rimLight.intensity = 1.45;
-      this.sunLight.position.set(3.2, -39.5, 4.5);
-      this.rimLight.position.set(-3.8, -40.5, -4.0);
+      // Crisp 3-point anodized-metal & parkerized-steel inspection lighting
+      this.sunLight.intensity = 2.65;
+      this.hemiLight.intensity = 1.25;
+      this.rimLight.intensity = 1.65;
+      this.sunLight.position.set(3.4, -39.2, 4.6);
+      this.rimLight.position.set(-3.8, -40.2, -3.6);
     } else if (screen === 'menu' || screen === 'intro' || screen === 'settings') {
+      this.camera.fov = 52;
+      this.camera.updateProjectionMatrix();
       this.camCharacter.setSkeletonVisible(false);
       this.camCharacter.root.visible = true;
       this.camContactShadow.visible = true;
-      // Place Cam prominently on the plaza overlook facing slightly toward camera
-      const gy = groundHeightAt(2.4, 15.5);
-      this.camCharacter.root.position.set(2.4, gy, 15.5);
-      this.camCharacter.root.rotation.set(0, -0.35, 0);
-      this.camContactShadow.position.set(2.4, gy + 0.02, 15.5);
-      this.applyEnvironment(this.environment);
-      if (screen === 'intro') this.introElapsed = 0;
+      // Place Cam prominently on the center-left plaza overlook clearing the left menu stack
+      const camX = -5.15;
+      const camZ = 18.8;
+      const gy = groundHeightAt(camX, camZ);
+      this.camCharacter.root.position.set(camX, gy, camZ);
+      this.camCharacter.root.rotation.set(0, 0.34, 0);
+      this.camContactShadow.position.set(camX, gy + 0.02, camZ);
+      this.applyMenuSunriseLighting();
+      if (screen === 'intro') {
+        this.introElapsed = 0;
+      } else {
+        // Immediately snap camera to Main Menu hero framing so intro flyover never bleeds into Menu!
+        this.updateMenuStage(0);
+      }
     } else if (screen === 'playing') {
+      this.camera.fov = 62;
+      this.camera.updateProjectionMatrix();
       this.camCharacter.setSkeletonVisible(false);
       this.camCharacter.root.position.copy(this.playerPos);
       this.camCharacter.root.rotation.set(0, this.playerYaw, 0);
       this.applyEnvironment(this.environment);
     }
+  }
+
+  private applyMenuSunriseLighting(): void {
+    // Cinematic Golden Appalachian Sunrise matching the 15s intro video & Main Menu references!
+    const sunriseSky = new THREE.Color(0x9d7a62);
+    this.scene.background = sunriseSky;
+    this.scene.fog = new THREE.FogExp2(0x8e6f5b, 0.0058);
+
+    // Warm low-angle golden key/back-rim sun breaking over the distant eastern mountain ridge
+    this.sunLight.color.setHex(0xffbe73);
+    this.sunLight.intensity = 2.1;
+    this.sunLight.position.set(22, 19, -58);
+    this.sunLight.target.position.set(-4, 1.5, 16);
+
+    // Cool alpine sky top fill + warm earth bounce (balanced so Cam's skull & skin retain sculptural shadow)
+    this.hemiLight.color.setHex(0xc8b29b);
+    this.hemiLight.groundColor.setHex(0x3a3228);
+    this.hemiLight.intensity = 0.82;
+
+    // Front-left key fill calibrated for sculptural contrast on Cam's face, glasses, auburn beard & M4A1
+    this.rimLight.color.setHex(0xffe1b8);
+    this.rimLight.intensity = 0.78;
+    this.rimLight.position.set(-14, 7.2, 26);
+
+    this.world.sunriseDisc.visible = true;
+    this.world.perimeterLights.forEach((pl) => {
+      pl.intensity = 1.8;
+    });
+    this.matLib.setWeatherWetness(0.18);
+    this.rainMesh.visible = false;
   }
 
   private applyWorkshopLighting(preset: WorkshopLightingPreset): void {
@@ -956,6 +1021,7 @@ export class FrontlineEngine {
     this.hemiLight.groundColor.setHex(t.hemiGnd);
     this.hemiLight.intensity = t.hemiInt;
 
+    this.world.sunriseDisc.visible = env.timeOfDay === 'dawn';
     this.world.perimeterLights.forEach((pl) => {
       pl.intensity = t.lights;
     });
@@ -1411,10 +1477,14 @@ export class FrontlineEngine {
   }
 
   private updateMenuStage(dt: number): void {
-    // Frame Cam Jones on the right 55% of viewport, calm atmospheric vista on left for Title/CTA
-    const sway = Math.sin(this.elapsed * 0.4) * 0.22;
-    this.camera.position.set(1.2 + sway, 1.62, 19.6);
-    this.camera.lookAt(0.85, 1.36, 15.0);
+    // Cinematic hero composition matching uploaded menu references:
+    // Left 26%: calm dark negative space for tactical vertical menu stack
+    // Center-left (34-52%): Cam Jones waist-up hero portrait w/ glasses, layered beard, US flag patch & M4A1
+    // Right 45%: Appalachian sunrise over Command Tower w/ Eagle Crest, waving US Flag & orbiting Black Hawk!
+    const sway = Math.sin(this.elapsed * 0.36) * 0.1;
+    const bob = Math.cos(this.elapsed * 0.45) * 0.025;
+    this.camera.position.set(-4.95 + sway, 1.56 + bob, 21.85);
+    this.camera.lookAt(-4.65, 1.62, 12.0);
 
     this.camCharacter.update(dt, {
       preset: 'weapon_ready',
@@ -1425,8 +1495,8 @@ export class FrontlineEngine {
       waterDepth: 0,
       recoilKick: 0,
       interactTimer: 0,
-      weatherRain: this.environment.weather === 'rain',
-      gazeYaw: Math.sin(this.elapsed * 0.65) * 0.14,
+      weatherRain: false,
+      gazeYaw: 0.16 + Math.sin(this.elapsed * 0.55) * 0.08,
     });
     this.activeInteriorsCount = this.world.update(
       dt,
@@ -1435,7 +1505,6 @@ export class FrontlineEngine {
       this.graphics.interiorStreaming,
       this.graphics.viewDistance
     );
-    this.updateRain(dt, this.camera.position);
   }
 
   private updateCharacterWorkshop(dt: number): void {
@@ -1518,7 +1587,7 @@ export class FrontlineEngine {
     }
 
     const isShortLandscape = (this.container.clientHeight || window.innerHeight) <= 520;
-    const targetY = -45 + 1.12;
+    const targetY = -45 + 1.05;
     const effDist = isShortLandscape ? this.gunsmithDist * 1.18 : this.gunsmithDist;
     const cx = Math.sin(this.gunsmithYaw) * Math.cos(this.gunsmithPitch) * effDist;
     const cy = targetY + Math.sin(this.gunsmithPitch) * effDist;

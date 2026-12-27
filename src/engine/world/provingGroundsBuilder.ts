@@ -36,6 +36,7 @@ export interface ProvingGroundsWorld {
   waterPondMesh: THREE.Mesh;
   perimeterLights: THREE.PointLight[];
   overlookBeacon: THREE.Mesh;
+  sunriseDisc: THREE.Mesh;
   vegetationMeshes: THREE.InstancedMesh[];
   update: (dt: number, elapsed: number, playerPos: THREE.Vector3, interiorStreaming: boolean, viewDistance: number) => number;
   dispose: () => void;
@@ -58,6 +59,109 @@ function createSignTexture(title: string, subtitle: string, accentHex = '#d9a441
   ctx.fillStyle = accentHex;
   ctx.font = '600 24px monospace';
   ctx.fillText(subtitle, 256, 120);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createCommandCrestBannerTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 384;
+  const ctx = c.getContext('2d')!;
+  // Dark slate-navy tactical pennant banner matching menu reference tower crest
+  ctx.fillStyle = '#18212c';
+  ctx.fillRect(0, 0, 256, 384);
+  ctx.strokeStyle = '#9aa8b8';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(10, 10, 236, 364);
+
+  // Stylized military winged eagle & shield emblem
+  ctx.fillStyle = '#cfd7df';
+  ctx.beginPath();
+  ctx.moveTo(128, 72);
+  ctx.lineTo(148, 96);
+  ctx.lineTo(222, 82);
+  ctx.lineTo(202, 134);
+  ctx.lineTo(182, 152);
+  ctx.lineTo(154, 168);
+  ctx.lineTo(128, 238);
+  ctx.lineTo(102, 168);
+  ctx.lineTo(74, 152);
+  ctx.lineTo(54, 134);
+  ctx.lineTo(34, 82);
+  ctx.lineTo(108, 96);
+  ctx.closePath();
+  ctx.fill();
+
+  // Inner dark shield chevron
+  ctx.fillStyle = '#1b2634';
+  ctx.beginPath();
+  ctx.moveTo(108, 128);
+  ctx.lineTo(148, 128);
+  ctx.lineTo(144, 180);
+  ctx.lineTo(128, 204);
+  ctx.lineTo(112, 180);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#d4a84f';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(114, 150);
+  ctx.lineTo(128, 164);
+  ctx.lineTo(142, 150);
+  ctx.stroke();
+
+  ctx.fillStyle = '#d4a84f';
+  ctx.font = 'bold 24px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('FRONTLINE', 128, 300);
+  ctx.fillStyle = '#a8b6c4';
+  ctx.font = '600 15px monospace';
+  ctx.fillText('SECTOR 04 · OPS', 128, 330);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createFullUsFlagTexture(): THREE.CanvasTexture {
+  const w = 512;
+  const h = 272;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+
+  const stripeH = h / 13;
+  for (let i = 0; i < 13; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#9c2224' : '#e5dfd2';
+    ctx.fillRect(0, i * stripeH, w, stripeH + 1);
+  }
+  const cw = w * 0.4;
+  const ch = stripeH * 7;
+  ctx.fillStyle = '#1a2d4e';
+  ctx.fillRect(0, 0, cw, ch);
+
+  ctx.fillStyle = '#efeae0';
+  for (let row = 0; row < 9; row++) {
+    const cols = row % 2 === 0 ? 6 : 5;
+    const xOff = row % 2 === 0 ? 16 : 32;
+    for (let col = 0; col < cols; col++) {
+      const sx = xOff + col * ((cw - 32) / 5);
+      const sy = 12 + row * ((ch - 24) / 8);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Subtle fabric weave shading
+  ctx.fillStyle = 'rgba(0,0,0,0.06)';
+  for (let x = 0; x < w; x += 6) {
+    ctx.fillRect(x, 0, 2, h);
+  }
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -289,15 +393,24 @@ export function buildProvingGroundsWorld(
   dish.position.set(-1.6, 15.8, 1.4);
   towerGroup.add(dish);
 
-  // Installation Banner Sign on Command Tower front
+  // Installation Banner Sign + Winged Eagle Crest Pennant on Command Tower front
   const cmdSignTex = createSignTexture('FRONTLINE COMMAND', 'OPERATION: RIDGE LINE BRIEFING');
   texs.push(cmdSignTex);
   const cmdSign = new THREE.Mesh(
     trackGeo(new THREE.PlaneGeometry(5.6, 1.75)),
     trackMat(new THREE.MeshStandardMaterial({ map: cmdSignTex, roughness: 0.5 }))
   );
-  cmdSign.position.set(0, 4.4, 4.15);
+  cmdSign.position.set(0, 3.6, 4.15);
   towerGroup.add(cmdSign);
+
+  const crestTex = createCommandCrestBannerTexture();
+  texs.push(crestTex);
+  const crestBanner = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(2.7, 4.0)),
+    trackMat(new THREE.MeshStandardMaterial({ map: crestTex, roughness: 0.65, side: THREE.DoubleSide }))
+  );
+  crestBanner.position.set(0, 8.2, 2.02);
+  towerGroup.add(crestBanner);
 
   // Briefing console kiosk at base of tower
   const kiosk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.4, 1.25, 0.8)), metalMat);
@@ -851,6 +964,163 @@ export function buildProvingGroundsWorld(
     perimeterLights.push(pl);
   }
 
+  // --- 11. TALL MILITARY FLAGPOLE WITH ANIMATED WAVING AMERICAN FLAG ---
+  const flagGroup = new THREE.Group();
+  const flagBaseX = 9.2;
+  const flagBaseZ = -7.5;
+  const flagBaseY = groundHeightAt(flagBaseX, flagBaseZ);
+  flagGroup.position.set(flagBaseX, flagBaseY, flagBaseZ);
+
+  const flagPedestal = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.62, 0.78, 0.55, 12)),
+    concreteMat
+  );
+  flagPedestal.position.y = 0.275;
+  const flagPole = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.055, 0.11, 9.6, 10)),
+    metalMat
+  );
+  flagPole.position.y = 5.0;
+  flagPole.castShadow = true;
+  const flagFinial = new THREE.Mesh(
+    trackGeo(new THREE.SphereGeometry(0.14, 10, 10)),
+    trackMat(new THREE.MeshStandardMaterial({ color: 0xd8b25c, metalness: 0.85, roughness: 0.25 }))
+  );
+  flagFinial.position.y = 9.88;
+  flagGroup.add(flagPedestal, flagPole, flagFinial);
+
+  const usFlagTex = createFullUsFlagTexture();
+  texs.push(usFlagTex);
+  const flagClothGeo = trackGeo(new THREE.PlaneGeometry(4.1, 2.2, 18, 8));
+  // Shift geometry so left hoist edge sits at x = 0 attached to flagpole
+  flagClothGeo.translate(2.05, 0, 0);
+  const flagClothMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: usFlagTex,
+      roughness: 0.76,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
+    })
+  );
+  const flagClothMesh = new THREE.Mesh(flagClothGeo, flagClothMat);
+  flagClothMesh.position.set(0.08, 8.4, 0);
+  flagClothMesh.rotation.y = -0.35;
+  flagClothMesh.castShadow = true;
+  flagGroup.add(flagClothMesh);
+  root.add(flagGroup);
+
+  const flagPosAttr = flagClothGeo.attributes.position as THREE.BufferAttribute;
+  const flagBaseXArr = new Float32Array(flagPosAttr.count);
+  const flagBaseYArr = new Float32Array(flagPosAttr.count);
+  for (let i = 0; i < flagPosAttr.count; i++) {
+    flagBaseXArr[i] = flagPosAttr.getX(i);
+    flagBaseYArr[i] = flagPosAttr.getY(i);
+  }
+
+  // --- 12. ORBITING UH-60 BLACK HAWK TACTICAL HELICOPTER (Matches Intro Video & Menu References!) ---
+  const heliGroup = new THREE.Group();
+  heliGroup.name = 'UH60_BlackHawk';
+  const heliMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x262b26, metalness: 0.42, roughness: 0.56 }));
+  const heliDarkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x141718, metalness: 0.65, roughness: 0.42 }));
+  const heliGlassMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1c3242, metalness: 0.75, roughness: 0.14 }));
+
+  // Sculpted main fuselage cabin + sloped nose radome
+  const heliBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.3, 1.85, 6.4)), heliMat);
+  const heliNose = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(1.18, 2.5, 8)).rotateX(Math.PI / 2), heliMat);
+  heliNose.scale.set(0.96, 0.78, 1);
+  heliNose.position.set(0, -0.22, 4.3);
+  const heliCockpit = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.05, 0.92, 1.9)), heliGlassMat);
+  heliCockpit.position.set(0, 0.25, 3.0);
+  heliCockpit.rotation.x = 0.24;
+
+  // Twin turbine engine nacelles flanking rotor mast
+  for (const sx of [-1.05, 1.05]) {
+    const nacelle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.42, 0.48, 3.2, 10)).rotateX(Math.PI / 2), heliDarkMat);
+    nacelle.position.set(sx, 1.08, 0.4);
+    const wheelStrut = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 1.1, 6)), heliDarkMat);
+    wheelStrut.position.set(sx * 1.15, -1.15, 1.8);
+    wheelStrut.rotation.z = sx * 0.25;
+    const wheel = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 10)).rotateZ(Math.PI / 2), heliDarkMat);
+    wheel.position.set(sx * 1.32, -1.55, 1.8);
+    heliGroup.add(nacelle, wheelStrut, wheel);
+  }
+
+  // Tapered tail boom + angled vertical fin + horizontal stabilator
+  const tailBoom = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.34, 0.72, 7.6, 10)).rotateX(Math.PI / 2), heliMat);
+  tailBoom.position.set(0, 0.22, -6.5);
+  const tailFin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 2.4, 1.35)), heliMat);
+  tailFin.position.set(0, 1.15, -10.1);
+  tailFin.rotation.x = -0.32;
+  const tailStab = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 0.16, 0.85)), heliMat);
+  tailStab.position.set(0, -0.05, -9.8);
+
+  // Rotor mast + 4-blade main rotor + 4-blade tail rotor
+  const rotorMast = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.32, 0.85, 10)), heliDarkMat);
+  rotorMast.position.set(0, 1.35, 0.5);
+  const mainRotor = new THREE.Group();
+  mainRotor.position.set(0, 1.78, 0.5);
+  for (let b = 0; b < 4; b++) {
+    const blade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.34, 0.05, 12.6)), heliDarkMat);
+    blade.rotation.y = (b * Math.PI) / 2;
+    mainRotor.add(blade);
+  }
+  // Subtle spinning rotor blur disc
+  const rotorDisc = new THREE.Mesh(
+    trackGeo(new THREE.CircleGeometry(6.3, 24)).rotateX(-Math.PI / 2),
+    trackMat(new THREE.MeshBasicMaterial({ color: 0x1d2022, transparent: true, opacity: 0.22, side: THREE.DoubleSide }))
+  );
+  mainRotor.add(rotorDisc);
+
+  const tailRotor = new THREE.Group();
+  tailRotor.position.set(0.34, 1.9, -10.35);
+  for (let b = 0; b < 4; b++) {
+    const tBlade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.16, 2.3)), heliDarkMat);
+    tBlade.rotation.x = (b * Math.PI) / 2;
+    tailRotor.add(tBlade);
+  }
+
+  // Subtle navigation anti-collision beacons
+  const navRed = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.14, 6, 6)), trackMat(new THREE.MeshBasicMaterial({ color: 0xff3b2f })));
+  navRed.position.set(-1.35, -0.4, 2.2);
+  const navGreen = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.14, 6, 6)), trackMat(new THREE.MeshBasicMaterial({ color: 0x4be37a })));
+  navGreen.position.set(1.35, -0.4, 2.2);
+
+  heliGroup.add(heliBody, heliNose, heliCockpit, tailBoom, tailFin, tailStab, rotorMast, mainRotor, tailRotor, navRed, navGreen);
+  heliGroup.scale.setScalar(0.88);
+  root.add(heliGroup);
+
+  // --- 13. GOLDEN SUNRISE HORIZON GLOW DISC (For Menu & Dawn Atmosphere) ---
+  const sunGlowC = document.createElement('canvas');
+  sunGlowC.width = 256;
+  sunGlowC.height = 256;
+  const sgCtx = sunGlowC.getContext('2d')!;
+  const sg = sgCtx.createRadialGradient(128, 128, 6, 128, 128, 128);
+  sg.addColorStop(0.0, 'rgba(255, 250, 232, 1.0)');
+  sg.addColorStop(0.16, 'rgba(255, 212, 132, 0.92)');
+  sg.addColorStop(0.45, 'rgba(244, 146, 64, 0.42)');
+  sg.addColorStop(1.0, 'rgba(244, 146, 64, 0.0)');
+  sgCtx.fillStyle = sg;
+  sgCtx.fillRect(0, 0, 256, 256);
+  const sunGlowTex = new THREE.CanvasTexture(sunGlowC);
+  sunGlowTex.colorSpace = THREE.SRGBColorSpace;
+  texs.push(sunGlowTex);
+
+  const sunriseDisc = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(42, 42)),
+    trackMat(
+      new THREE.MeshBasicMaterial({
+        map: sunGlowTex,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+      })
+    )
+  );
+  sunriseDisc.position.set(16, 18, -96);
+  sunriseDisc.visible = false;
+  root.add(sunriseDisc);
+
   return {
     root,
     shootables,
@@ -861,6 +1131,7 @@ export function buildProvingGroundsWorld(
     waterPondMesh,
     perimeterLights,
     overlookBeacon,
+    sunriseDisc,
     vegetationMeshes,
     update(dt, elapsed, playerPos, interiorStreaming, viewDistance) {
       // Animate stream flow UV & pond subtle shimmer
@@ -873,6 +1144,38 @@ export function buildProvingGroundsWorld(
         pMap.offset.x = Math.sin(elapsed * 0.35) * 0.06;
         pMap.offset.y = Math.cos(elapsed * 0.28) * 0.06;
       }
+
+      // Animate waving US Flag cloth
+      for (let i = 0; i < flagPosAttr.count; i++) {
+        const bx = flagBaseXArr[i];
+        const by = flagBaseYArr[i];
+        const pinFactor = Math.min(1, bx / 3.8);
+        const wave =
+          Math.sin(bx * 2.1 - elapsed * 4.4) * 0.24 * pinFactor +
+          Math.cos(bx * 3.6 + by * 1.4 - elapsed * 6.2) * 0.09 * pinFactor;
+        flagPosAttr.setZ(i, wave);
+      }
+      flagPosAttr.needsUpdate = true;
+      flagClothGeo.computeVertexNormals();
+
+      // Animate orbiting UH-60 Black Hawk helicopter visibly over Command Tower & ridge
+      const heliAngle = elapsed * 0.14 + 0.15;
+      const orbitCenterX = 5.5;
+      const orbitCenterZ = -26;
+      const rx = 8.5;
+      const rz = 4.5;
+      const hx = orbitCenterX + Math.cos(heliAngle) * rx;
+      const hz = orbitCenterZ + Math.sin(heliAngle) * rz;
+      const hy = 15.8 + Math.sin(elapsed * 0.7) * 0.65;
+      const nextAngle = heliAngle + 0.28;
+      const nx = orbitCenterX + Math.cos(nextAngle) * rx;
+      const nz = orbitCenterZ + Math.sin(nextAngle) * rz;
+      heliGroup.position.set(hx, hy, hz);
+      heliGroup.lookAt(nx, hy, nz);
+      heliGroup.rotateX(0.07); // Slight natural forward cruise pitch
+      heliGroup.rotateZ(-0.11); // Realistic slight inward bank during patrol orbit
+      mainRotor.rotation.y += dt * 26;
+      tailRotor.rotation.x += dt * 38;
 
       // Reactive target hit-rocking animation
       for (const rt of rangeTargets) {

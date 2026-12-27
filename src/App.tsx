@@ -387,20 +387,11 @@ export default function App() {
         className="fixed inset-0 w-full h-full"
       />
 
-      {/* Cinematic First-Launch Intro */}
-      {screen === 'intro' && (
-        <IntroOverlay
-          onSkip={() => {
-            setSaveState((prev) => ({ ...prev, campaign: { ...prev.campaign, introSeen: true } }));
-            setScreen('menu');
-          }}
-        />
-      )}
-
-      {/* Main Menu */}
-      {screen === 'menu' && (
+      {/* Main Menu (also pre-mounted underneath IntroOverlay so video fades seamlessly into interactive menu!) */}
+      {(screen === 'menu' || screen === 'intro') && (
         <MainMenu
           campaign={saveState.campaign}
+          loadout={saveState.loadout}
           onDeployProvingGrounds={deployToProvingGrounds}
           onStartOperation={handleStartOperation}
           onOpenCharacterWorkshop={() => {
@@ -416,6 +407,16 @@ export default function App() {
             setScreen('settings');
           }}
           onReplayIntro={() => setScreen('intro')}
+        />
+      )}
+
+      {/* 15-Second Cinematic Opening Video Overlay */}
+      {screen === 'intro' && (
+        <IntroOverlay
+          onComplete={() => {
+            setSaveState((prev) => ({ ...prev, campaign: { ...prev.campaign, introSeen: true } }));
+            setScreen('menu');
+          }}
         />
       )}
 

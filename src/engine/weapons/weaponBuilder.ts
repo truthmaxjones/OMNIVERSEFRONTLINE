@@ -6,6 +6,8 @@ import {
   WEAPON_FINISHES,
 } from '../../data/weapons';
 import { AttachmentSlot, WeaponConfiguration } from '../../types/game';
+import { TextureQualityTier } from '../materials/heroTextures';
+import { buildHeroM4A1 } from './m4a1HeroBuilder';
 
 export interface BuiltWeaponRig {
   root: THREE.Group;
@@ -57,8 +59,14 @@ function createWeatheringTexture(baseHex: number, weathering: number): THREE.Can
   return tex;
 }
 
-export function buildProceduralWeapon(rawConfig: WeaponConfiguration): BuiltWeaponRig {
+export function buildProceduralWeapon(
+  rawConfig: WeaponConfiguration,
+  qualityTier: TextureQualityTier = 'medium'
+): BuiltWeaponRig {
   const { sanitized: config } = validateWeaponConfiguration(rawConfig);
+  if (config.weaponId === 'm4a1') {
+    return buildHeroM4A1(config, qualityTier);
+  }
   const def = getWeaponById(config.weaponId);
   const finish = WEAPON_FINISHES[config.finish] ?? WEAPON_FINISHES.matte_oxide;
 
