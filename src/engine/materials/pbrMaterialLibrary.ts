@@ -326,6 +326,7 @@ function createProceduralTextureSet(
 }
 
 function createBarkMaterial(maxAniso: number, trackTex: (t: THREE.Texture) => void, size = 256): THREE.MeshStandardMaterial {
+  const linearScale = size / 256;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -343,7 +344,7 @@ function createBarkMaterial(maxAniso: number, trackTex: (t: THREE.Texture) => vo
   bctx.fillRect(0, 0, size, size);
 
   // Vertical Appalachian pine/oak bark ridges and dark furrows
-  for (let i = 0; i < 160; i++) {
+  for (let i = 0; i < Math.round(160 * linearScale); i++) {
     const x = rand() * size;
     const w = 2 + rand() * 7;
     const isFurrow = rand() < 0.42;
@@ -356,7 +357,7 @@ function createBarkMaterial(maxAniso: number, trackTex: (t: THREE.Texture) => vo
     bctx.fillRect(x, 0, w, size);
   }
   // Subtle pale lichen flecks
-  for (let i = 0; i < 38; i++) {
+  for (let i = 0; i < Math.round(38 * linearScale * linearScale); i++) {
     ctx.fillStyle = 'rgba(132,144,124,0.22)';
     ctx.beginPath();
     ctx.ellipse(rand() * size, rand() * size, 3 + rand() * 6, 2 + rand() * 4, 0, 0, Math.PI * 2);
