@@ -46,7 +46,8 @@ import {
 } from './simulation/projectileSim';
 import { soundEngine } from './audio/soundEngine';
 import { GameEventBus } from './events/gameEvents';
-import { WeaponActionStateMachine } from './weapons/weaponActionStateMachine';
+import { resolveReloadStyle, WeaponActionStateMachine } from './weapons/weaponActionStateMachine';
+import { FpHandRig } from './weapons/fpHandRig';
 
 export interface EngineCallbacks {
   onHudUpdate: (hud: HudSnapshot) => void;
@@ -148,8 +149,9 @@ export class FrontlineEngine {
   private readonly camContactShadow: THREE.Mesh;
   private activeThirdPersonWeapon: BuiltWeaponRig | null = null;
 
-  // First-person viewmodel rig attached to camera
+  // First-person viewmodel rig attached to camera (articulated anchor-bound FpHandRig — zero floating primitives)
   private readonly fpRoot = new THREE.Group();
+  private readonly fpHandRig = new FpHandRig();
   private fpWeapon: BuiltWeaponRig | null = null;
   private readonly fpMuzzleFlash: THREE.Mesh;
 
@@ -226,6 +228,9 @@ export class FrontlineEngine {
   private workshopTransitionActive = false;
   private workshopAnimPreset: CharacterAnimPreset = 'idle';
   private workshopLighting: WorkshopLightingPreset = 'studio_neutral';
+  private workshopAnimPaused = false;
+  private workshopAnimScrub01: number | null = null;
+  private workshopWeaponId = 'm4a1';
 
   // Gunsmith interactive orbit & inspection state
   private gunsmithWeaponId = 'm4a1';
@@ -264,6 +269,7 @@ export class FrontlineEngine {
   private bootLoadMs = 0;
   private hudEmitAccum = 0;
   private perfEmitAccum = 0;
+  private frameCount = 0;
   private smoothedFps = 60;
   private smoothedFrameMs = 16.6;
   private effectiveResScale = 1.0;
@@ -324,7 +330,7 @@ export class FrontlineEngine {
 
     const w = Math.max(320, container.clientWidth || window.innerWidth);
     const h = Math.max(240, container.clientHeight || window.innerHeight);
-    this.camera = new THREE.PerspectiveCamera(62, w / h, 0.08, 280);
+    this.camera = new THREE.PerspectiveCamera(62, w / h, 0.035, 280);
     this.renderer.setSize(w, h, false);
     this.applyResolutionScale();
 
@@ -387,18 +393,11 @@ export class FrontlineEngine {
     // 7. First-Person Viewmodel Rig attached to camera
     this.scene.add(this.camera);
     this.camera.add(this.fpRoot);
+    this.fpRoot.position.set(0.215, -0.195, -0.49);
     this.fpRoot.visible = false;
 
-    // Subtle FP tactical gloved forearm silhouettes framing the weapon
-    const fpSleeveMat = new THREE.MeshStandardMaterial({ color: 0x3b4434, roughness: 0.85 });
-    const fpGloveMat = new THREE.MeshStandardMaterial({ color: 0x1c1f22, roughness: 0.7 });
-    const fpArmR = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 0.32, 10).rotateX(Math.PI / 2), fpSleeveMat);
-    fpArmR.position.set(0.06, -0.1, 0.14);
-    const fpHandR = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.056, 0.085), fpGloveMat);
-    fpHandR.position.set(0.015, -0.055, -0.02);
-    const fpHandL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.052, 0.095), fpGloveMat);
-    fpHandL.position.set(-0.04, -0.035, -0.25);
-    this.fpRoot.add(fpArmR, fpHandR, fpHandL);
+    // Articulated first-person gloved hands & continuous forearms anchored to active weapon grips
+    this.fpRoot.add(this.fpHandRig.root);
 
     const flashGeo = new THREE.SphereGeometry(0.06, 8, 6);
     const flashMat = new THREE.MeshBasicMaterial({ color: 0xffd778, transparent: true, opacity: 0.9 });
@@ -600,8 +599,17 @@ export class FrontlineEngine {
     lighting?: WorkshopLightingPreset;
     skeletonVisible?: boolean;
     cameraView?: WorkshopCameraView;
+    animPaused?: boolean;
+    animScrub01?: number | null;
+    weaponId?: string;
   }): void {
     if (opts.animPreset) this.workshopAnimPreset = opts.animPreset;
+    if (typeof opts.animPaused === 'boolean') this.workshopAnimPaused = opts.animPaused;
+    if (opts.animScrub01 !== undefined) this.workshopAnimScrub01 = opts.animScrub01;
+    if (opts.weaponId && opts.weaponId !== this.workshopWeaponId) {
+      this.workshopWeaponId = opts.weaponId;
+      this.equipWorkshopWeapon(opts.weaponId);
+    }
     if (opts.lighting) {
       this.workshopLighting = opts.lighting;
       if (this.screen === 'character_workshop') this.applyWorkshopLighting(opts.lighting);
@@ -625,6 +633,25 @@ export class FrontlineEngine {
       this.workshopGoalY = v.y;
       this.workshopTransitionActive = true;
     }
+  }
+
+  private equipWorkshopWeapon(weaponId: string): void {
+    const def = getWeaponById(weaponId);
+    const cfg = this.weaponConfigs[weaponId] ?? {
+      weaponId: def.id,
+      attachments: def.defaultAttachments,
+      finish: def.defaultFinish,
+      weathering: 0.15,
+    };
+    const tier = this.getTextureQualityTier();
+    if (this.activeThirdPersonWeapon) {
+      this.camCharacter.weaponMount.remove(this.activeThirdPersonWeapon.root);
+      this.activeThirdPersonWeapon.dispose();
+    }
+    this.activeThirdPersonWeapon = buildProceduralWeapon(cfg, tier);
+    this.activeThirdPersonWeapon.root.rotation.set(Math.PI * 0.5, def.category === 'handgun' ? 0.2 : 0.44, 0);
+    this.activeThirdPersonWeapon.root.position.set(0.02, -0.02, 0.06);
+    this.camCharacter.weaponMount.add(this.activeThirdPersonWeapon.root);
   }
 
   public setGunsmithState(opts: {
@@ -718,6 +745,10 @@ export class FrontlineEngine {
     this.perspective = this.perspective === 'third_person' ? 'first_person' : 'third_person';
     if (this.screen === 'playing') {
       this.fpRoot.visible = this.perspective === 'first_person';
+      if (this.perspective === 'first_person') {
+        const isPistol = getWeaponById(this.getActiveWeaponId()).category === 'handgun';
+        this.fpRoot.position.set(isPistol ? 0.135 : 0.215, isPistol ? -0.105 : -0.195, isPistol ? -0.40 : -0.49);
+      }
       this.camCharacter.setThirdPersonVisible(this.perspective === 'third_person');
       this.camContactShadow.visible = this.perspective === 'third_person' && this.posture !== 'swimming';
     }
@@ -963,6 +994,7 @@ export class FrontlineEngine {
       this.camera.fov = 62;
       this.camera.updateProjectionMatrix();
       this.camCharacter.setSkeletonVisible(false);
+      this.equipActiveSlotWeapon(true);
       this.camCharacter.root.position.copy(this.playerPos);
       this.camCharacter.root.rotation.set(0, this.playerYaw, 0);
       this.applyEnvironment(this.environment);
@@ -991,6 +1023,7 @@ export class FrontlineEngine {
     this.rimLight.intensity = 0.78;
     this.rimLight.position.set(-14, 7.2, 26);
 
+    this.world.setSkyColors(0x3a4b63, 0xd49464, 0x3a2e25);
     this.world.sunriseDisc.visible = true;
     this.world.perimeterLights.forEach((pl) => {
       pl.intensity = 1.8;
@@ -1029,27 +1062,35 @@ export class FrontlineEngine {
     if (this.screen === 'character_workshop' || this.screen === 'gunsmith_studio') return;
 
     const todMap = {
-      dawn: { sky: 0xb78f78, sunCol: 0xffba78, sunInt: 1.35, sunPos: [55, 22, 42], hemiSky: 0xd8a88d, hemiGnd: 0x3e372d, hemiInt: 0.65, lights: 1.2 },
-      day: { sky: 0x8eaec7, sunCol: 0xfff1d6, sunInt: 1.85, sunPos: [42, 68, 34], hemiSky: 0x9ec7e8, hemiGnd: 0x4b4636, hemiInt: 0.78, lights: 0 },
-      dusk: { sky: 0x625a6c, sunCol: 0xf08c54, sunInt: 1.15, sunPos: [-56, 18, 28], hemiSky: 0x8c7788, hemiGnd: 0x2c2824, hemiInt: 0.55, lights: 2.2 },
-      night: { sky: 0x101822, sunCol: 0x7498c4, sunInt: 0.55, sunPos: [-30, 52, -25], hemiSky: 0x24364d, hemiGnd: 0x111518, hemiInt: 0.42, lights: 4.5 },
+      dawn: { sky: 0xb78f78, zenith: 0x3b5272, horizon: 0xd99e74, sunCol: 0xffba78, sunInt: 1.35, sunPos: [55, 22, 42], hemiSky: 0xd8a88d, hemiGnd: 0x3e372d, hemiInt: 0.65, lights: 1.2 },
+      day: { sky: 0x8eaec7, zenith: 0x386694, horizon: 0xbcd3e4, sunCol: 0xfff1d6, sunInt: 1.85, sunPos: [42, 68, 34], hemiSky: 0x9ec7e8, hemiGnd: 0x4b4636, hemiInt: 0.78, lights: 0 },
+      dusk: { sky: 0x625a6c, zenith: 0x262e4a, horizon: 0xc27756, sunCol: 0xf08c54, sunInt: 1.15, sunPos: [-56, 18, 28], hemiSky: 0x8c7788, hemiGnd: 0x2c2824, hemiInt: 0.55, lights: 2.2 },
+      night: { sky: 0x101822, zenith: 0x070d16, horizon: 0x182638, sunCol: 0x7498c4, sunInt: 0.55, sunPos: [-30, 52, -25], hemiSky: 0x24364d, hemiGnd: 0x111518, hemiInt: 0.42, lights: 4.5 },
     };
 
     const t = todMap[env.timeOfDay];
     const skyColor = new THREE.Color(t.sky);
+    const zenithColor = new THREE.Color(t.zenith);
+    const horizonColor = new THREE.Color(t.horizon);
     let sunIntensity = t.sunInt;
     let fogDensity = 0.0045;
 
     if (env.weather === 'overcast') {
       skyColor.lerp(new THREE.Color(0x6b767e), 0.55);
+      zenithColor.lerp(new THREE.Color(0x525d66), 0.65);
+      horizonColor.lerp(new THREE.Color(0x808b93), 0.65);
       sunIntensity *= 0.62;
       fogDensity = 0.0075;
     } else if (env.weather === 'rain') {
       skyColor.lerp(new THREE.Color(0x46525c), 0.68);
+      zenithColor.lerp(new THREE.Color(0x323d46), 0.75);
+      horizonColor.lerp(new THREE.Color(0x5c6872), 0.72);
       sunIntensity *= 0.48;
       fogDensity = 0.011;
     } else if (env.weather === 'fog') {
       skyColor.lerp(new THREE.Color(0x9da8b0), 0.65);
+      zenithColor.lerp(new THREE.Color(0x8896a0), 0.72);
+      horizonColor.lerp(new THREE.Color(0xb2bcc4), 0.78);
       sunIntensity *= 0.55;
       fogDensity = 0.024;
     }
@@ -1058,6 +1099,7 @@ export class FrontlineEngine {
     const distScale = 145 / Math.max(70, this.graphics.viewDistance);
     this.scene.background = skyColor;
     this.scene.fog = new THREE.FogExp2(skyColor.getHex(), fogDensity * distScale);
+    this.world.setSkyColors(zenithColor.getHex(), horizonColor.getHex(), t.hemiGnd);
 
     this.sunLight.color.setHex(t.sunCol);
     this.sunLight.intensity = sunIntensity;
@@ -1293,7 +1335,12 @@ export class FrontlineEngine {
 
     this.ammoInMag--;
     this.fireCooldown = 60 / def.rpmGame;
-    const cycleDur = Math.min(0.28, Math.max(0.075, this.fireCooldown * 0.85));
+    const cycleDur =
+      def.id === 'm40a5'
+        ? 0.55
+        : def.id === 'mossberg_500'
+          ? 0.42
+          : Math.min(0.28, Math.max(0.075, this.fireCooldown * 0.85));
     this.weaponActions.triggerFire(cycleDur);
 
     const isSuppressed = Boolean(cfg.attachments.muzzle?.includes('suppressor'));
@@ -1463,6 +1510,7 @@ export class FrontlineEngine {
     }
 
     this.renderer.render(this.scene, this.camera);
+    this.frameCount++;
 
     // Throttled HUD & performance updates (<= 10Hz)
     this.hudEmitAccum += dt;
@@ -1471,7 +1519,7 @@ export class FrontlineEngine {
       this.emitHudSnapshot();
     }
     this.perfEmitAccum += dt;
-    if (this.perfEmitAccum >= 0.35) {
+    if (this.perfEmitAccum >= 0.35 || this.frameCount <= 2) {
       this.perfEmitAccum = 0;
       this.emitPerfMetrics();
     }
@@ -1610,13 +1658,25 @@ export class FrontlineEngine {
     this.camera.position.set(cx + rightX * sideShift, cy, cz + rightZ * sideShift);
     this.camera.lookAt(rightX * sideShift, targetY, rightZ * sideShift);
 
-    // Sync equipped M4A1 magazine/bolt animations during Character Workshop Reload preview + left-hand IK
+    // Sync equipped workshop weapon & Animation Review Harness (play/pause + scrub + reload style)
+    const workshopDef = getWeaponById(this.workshopWeaponId);
+    const workshopReloadStyle = resolveReloadStyle(workshopDef.id, workshopDef.category);
+    const reviewPhase =
+      this.workshopAnimScrub01 != null ? this.workshopAnimScrub01 : (this.elapsed % 2.1) / 2.1;
+
     let workshopIkTarget: THREE.Vector3 | null = null;
     if (this.activeThirdPersonWeapon) {
       if (this.workshopAnimPreset === 'reload') {
-        const p = (this.elapsed % 2.1) / 2.1;
-        const magOut = p > 0.16 && p < 0.74 ? Math.sin(((p - 0.16) / 0.58) * Math.PI) : 0;
-        const boltPull = p > 0.74 && p < 0.92 ? Math.sin(((p - 0.74) / 0.18) * Math.PI) : 0;
+        const isTubular =
+          workshopReloadStyle === 'shotgun_pump' || workshopReloadStyle === 'shotgun_auto';
+        const magOut =
+          !isTubular && reviewPhase > 0.16 && reviewPhase < 0.74
+            ? Math.sin(((reviewPhase - 0.16) / 0.58) * Math.PI)
+            : 0;
+        const boltPull =
+          reviewPhase > 0.74 && reviewPhase < 0.92
+            ? Math.sin(((reviewPhase - 0.74) / 0.18) * Math.PI)
+            : 0;
         this.activeThirdPersonWeapon.setMagDrop(Math.max(0, magOut));
         this.activeThirdPersonWeapon.setBoltCycle(Math.max(0, boltPull));
       } else {
@@ -1632,12 +1692,20 @@ export class FrontlineEngine {
       moveSpeed: 0,
       strafeSpeed: 0,
       isGrounded: true,
-      isAiming: this.workshopAnimPreset === 'weapon_aim',
+      isAiming:
+        this.workshopAnimPreset === 'weapon_aim' ||
+        this.workshopAnimPreset === 'sniper_stand' ||
+        this.workshopAnimPreset === 'sniper_kneel' ||
+        this.workshopAnimPreset === 'sniper_prone',
       waterDepth: this.workshopAnimPreset === 'swim' ? 1.5 : 0,
       recoilKick: 0,
       interactTimer: 0,
       weatherRain: this.workshopLighting === 'overcast_rain',
       leftHandIkTargetWorld: workshopIkTarget,
+      reloadStyle: workshopReloadStyle,
+      weaponCategory: workshopDef.category,
+      paused: this.workshopAnimPaused,
+      manualScrubPhase01: this.workshopAnimScrub01,
     });
   }
 
@@ -1880,11 +1948,17 @@ export class FrontlineEngine {
     this.camContactShadow.visible = this.perspective === 'third_person' && this.posture !== 'swimming';
     this.camContactShadow.position.set(this.playerPos.x, groundY + 0.025, this.playerPos.z);
 
+    const activeWeaponDef = getWeaponById(this.getActiveWeaponId());
     let animPreset: CharacterAnimPreset | undefined;
-    if (this.posture === 'crouching') animPreset = 'crouch';
-    else if (this.posture === 'kneeling') animPreset = 'kneel';
-    else if (this.posture === 'prone') animPreset = 'prone';
-    else if (this.posture === 'swimming') animPreset = 'swim';
+    if (this.posture === 'swimming') animPreset = 'swim';
+    else if (this.posture === 'prone') {
+      animPreset = activeWeaponDef.category === 'precision' && this.aiming ? 'sniper_prone' : 'prone';
+    } else if (this.posture === 'kneeling') {
+      animPreset = activeWeaponDef.category === 'precision' && this.aiming ? 'sniper_kneel' : 'kneel';
+    } else if (this.posture === 'crouching') animPreset = 'crouch';
+    else if (activeWeaponDef.category === 'precision' && this.aiming && horizSpeed < 0.35) {
+      animPreset = 'sniper_stand';
+    }
 
     let gameplayIkTarget: THREE.Vector3 | null = null;
     if (this.activeThirdPersonWeapon && this.perspective === 'third_person') {
@@ -1908,6 +1982,9 @@ export class FrontlineEngine {
       reloadTilt01: actionPose.reloadTilt01,
       equipOffset01: actionPose.equipOffset01,
       turnRate,
+      reloadStyle: actionPose.reloadStyle,
+      weaponCategory: activeWeaponDef.category,
+      boltCycle01: actionPose.boltCycle01,
     });
 
     // Camera positioning (First-Person vs Third-Person with smooth damping & wall pull-in)
@@ -1946,14 +2023,15 @@ export class FrontlineEngine {
       this.camera.lookAt(_v1);
 
       // Smooth FP weapon ADS, recoil, equip draw, and multi-phase reload tilt presentation
-      const targetFpX = (this.aiming ? 0.0 : 0.19) - actionPose.reloadTilt01 * 0.055 + idleSwayX;
+      const isPistol = activeWeaponDef.category === 'handgun';
+      const targetFpX = (this.aiming ? 0.0 : isPistol ? 0.135 : 0.215) - actionPose.reloadTilt01 * 0.055 + idleSwayX;
       const targetFpY =
-        (this.aiming ? -0.115 : -0.175 + walkBob * 0.6) -
+        (this.aiming ? (isPistol ? -0.068 : -0.115) : isPistol ? -0.105 : -0.195 + walkBob * 0.6) -
         actionPose.equipOffset01 * 0.24 -
         actionPose.reloadTilt01 * 0.04 +
         idleSwayY;
       const targetFpZ =
-        (this.aiming ? -0.34 : -0.44) +
+        (this.aiming ? (isPistol ? -0.35 : -0.36) : isPistol ? -0.40 : -0.49) +
         this.recoilKick * 0.065 +
         actionPose.reloadTilt01 * 0.04;
       this.fpRoot.position.x = THREE.MathUtils.damp(this.fpRoot.position.x, targetFpX, 14, dt);
@@ -1964,7 +2042,27 @@ export class FrontlineEngine {
         actionPose.reloadTilt01 * 0.22 -
         actionPose.equipOffset01 * 0.55;
       this.fpRoot.rotation.z = actionPose.reloadTilt01 * 0.42;
-      this.fpMuzzleFlash.position.set(0, 0.04, -0.52);
+
+      // Update articulated anchor-bound 1P gloved hands & forearms (zero detached primitives!)
+      this.fpHandRig.update({
+        weapon: this.fpWeapon,
+        category: activeWeaponDef.category,
+        weaponId: activeWeaponDef.id,
+        reloadStyle: actionPose.reloadStyle,
+        reloadProgress01: actionPose.reloadProgress01,
+        leftHandReloadBlend01: actionPose.leftHandReloadBlend01,
+        boltCycle01: actionPose.boltCycle01,
+        isAiming: this.aiming,
+      });
+
+      if (this.fpWeapon) {
+        _v2.copy(this.fpWeapon.muzzleTip.position)
+          .applyQuaternion(this.fpWeapon.root.quaternion)
+          .add(this.fpWeapon.root.position);
+        this.fpMuzzleFlash.position.copy(_v2);
+      } else {
+        this.fpMuzzleFlash.position.set(0, 0.04, -0.52);
+      }
     } else {
       this.fpRoot.visible = false;
       // Third-person over-the-right-shoulder tactical camera
@@ -2288,6 +2386,7 @@ export class FrontlineEngine {
     this.eventBus.clear();
     this.activeThirdPersonWeapon?.dispose();
     this.fpWeapon?.dispose();
+    this.fpHandRig.dispose();
     this.gunsmithWeapon?.dispose();
     this.camCharacter.dispose();
     this.world.dispose();

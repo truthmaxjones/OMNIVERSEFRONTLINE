@@ -22,7 +22,7 @@ function seededRand(seed: number): () => number {
 function createProceduralTextureSet(
   type: SurfaceMaterialType,
   maxAniso: number
-): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
   const size = 256;
   const colorCanvas = document.createElement('canvas');
   colorCanvas.width = size;
@@ -34,6 +34,11 @@ function createProceduralTextureSet(
   bumpCanvas.height = size;
   const bctx = bumpCanvas.getContext('2d')!;
 
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rctx = roughCanvas.getContext('2d')!;
+
   const rand = seededRand(type.split('').reduce((a, c) => a + c.charCodeAt(0) * 31, 1337));
 
   // Base fill
@@ -44,7 +49,7 @@ function createProceduralTextureSet(
     gravel: ['#6e6b63', '#525049'],
     rock: ['#636669', '#4a4d50'],
     concrete: ['#8d908e', '#767a78'],
-    asphalt: ['#34383b', '#26292c'],
+    asphalt: ['#313538', '#232629'],
     wood: ['#7c5b3e', '#5d422a'],
     drywall: ['#d4d0c7', '#c5c0b6'],
     brick: ['#884738', '#6b3428'],
@@ -58,128 +63,242 @@ function createProceduralTextureSet(
   ctx.fillRect(0, 0, size, size);
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, size, size);
+  rctx.fillStyle = '#d8d8d8';
+  rctx.fillRect(0, 0, size, size);
 
   if (type === 'brick') {
     const rows = 8;
     const cols = 4;
     const bh = size / rows;
     const bw = size / cols;
-    ctx.fillStyle = '#a89f91'; // mortar
+    ctx.fillStyle = '#a49b8c'; // mortar
     ctx.fillRect(0, 0, size, size);
-    bctx.fillStyle = '#303030';
+    bctx.fillStyle = '#282828';
     bctx.fillRect(0, 0, size, size);
+    rctx.fillStyle = '#f5f5f5'; // matte recessed mortar
+    rctx.fillRect(0, 0, size, size);
     for (let r = 0; r < rows; r++) {
       const offset = (r % 2) * (bw * 0.5);
       for (let c = -1; c <= cols; c++) {
         const bx = c * bw + offset;
         const by = r * bh;
-        const shade = Math.floor((rand() - 0.5) * 28);
-        ctx.fillStyle = `rgb(${132 + shade}, ${68 + Math.floor(shade * 0.6)}, ${52 + Math.floor(shade * 0.5)})`;
+        const shade = Math.floor((rand() - 0.5) * 32);
+        ctx.fillStyle = `rgb(${130 + shade}, ${66 + Math.floor(shade * 0.6)}, ${50 + Math.floor(shade * 0.5)})`;
         ctx.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
-        bctx.fillStyle = '#c8c8c8';
+        // Subtle kiln-fired mottling per brick
+        ctx.fillStyle = `rgba(30,18,14,${0.06 + rand() * 0.12})`;
+        ctx.fillRect(bx + 4, by + 3, (bw - 8) * (0.4 + rand() * 0.5), bh - 6);
+        bctx.fillStyle = `rgb(${188 + Math.floor(rand() * 30)},${188 + Math.floor(rand() * 30)},${188 + Math.floor(rand() * 30)})`;
         bctx.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+        const rv = Math.floor(175 + rand() * 50);
+        rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+        rctx.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
       }
     }
   } else if (type === 'wood') {
-    for (let i = 0; i < 64; i++) {
-      const y = (i / 64) * size;
+    rctx.fillStyle = '#c8c8c8';
+    rctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 84; i++) {
+      const y = (i / 84) * size;
       ctx.fillStyle = i % 2 === 0 ? c1 : c2;
-      ctx.globalAlpha = 0.28 + rand() * 0.25;
-      ctx.fillRect(0, y, size, 3 + rand() * 4);
-      bctx.fillStyle = i % 2 === 0 ? '#969696' : '#6c6c6c';
-      bctx.fillRect(0, y, size, 3);
+      ctx.globalAlpha = 0.25 + rand() * 0.28;
+      ctx.fillRect(0, y, size, 2 + rand() * 4);
+      const bv = i % 2 === 0 ? 148 : 106;
+      bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bctx.fillRect(0, y, size, 2.5);
+      const rv = i % 2 === 0 ? 185 : 225;
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect(0, y, size, 2.5);
     }
     ctx.globalAlpha = 1;
-    // Plank seams
-    ctx.strokeStyle = 'rgba(25,18,12,0.55)';
-    ctx.lineWidth = 2;
-    for (let p = 1; p < 4; p++) {
+    // Subtle wood knots
+    for (let k = 0; k < 4; k++) {
+      const kx = 24 + rand() * (size - 48);
+      const ky = 16 + rand() * (size - 32);
+      ctx.fillStyle = 'rgba(42,27,16,0.45)';
       ctx.beginPath();
-      ctx.moveTo(0, p * 64);
-      ctx.lineTo(size, p * 64);
-      ctx.stroke();
+      ctx.ellipse(kx, ky, 9 + rand() * 6, 4 + rand() * 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Plank seams
+    ctx.strokeStyle = 'rgba(22,15,10,0.62)';
+    ctx.lineWidth = 2;
+    bctx.strokeStyle = '#2a2a2a';
+    bctx.lineWidth = 2;
+    rctx.strokeStyle = '#f8f8f8';
+    rctx.lineWidth = 2;
+    for (let p = 1; p < 4; p++) {
+      for (const targetCtx of [ctx, bctx, rctx]) {
+        targetCtx.beginPath();
+        targetCtx.moveTo(0, p * 64);
+        targetCtx.lineTo(size, p * 64);
+        targetCtx.stroke();
+      }
     }
   } else if (type === 'concrete' || type === 'drywall') {
-    // Subtle weathering & expansion joints
-    for (let i = 0; i < 900; i++) {
+    // Weathered aggregate + mottled damp/dry roughness patches
+    for (let i = 0; i < 24; i++) {
+      const px = rand() * size;
+      const py = rand() * size;
+      const pr = 18 + rand() * 36;
+      const dark = rand() > 0.5;
+      ctx.fillStyle = dark ? 'rgba(30,34,32,0.06)' : 'rgba(225,228,224,0.05)';
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fill();
+      const rv = Math.floor(170 + rand() * 75);
+      rctx.fillStyle = `rgba(${rv},${rv},${rv},0.35)`;
+      rctx.beginPath();
+      rctx.arc(px, py, pr, 0, Math.PI * 2);
+      rctx.fill();
+    }
+    for (let i = 0; i < 1100; i++) {
       const x = rand() * size;
       const y = rand() * size;
       const r = 1 + rand() * 3.5;
       const v = rand() > 0.5 ? 255 : 0;
-      ctx.fillStyle = `rgba(${v},${v},${v},${0.03 + rand() * 0.05})`;
+      ctx.fillStyle = `rgba(${v},${v},${v},${0.03 + rand() * 0.055})`;
       ctx.fillRect(x, y, r, r);
-      const bv = Math.floor(110 + rand() * 40);
+      const bv = Math.floor(105 + rand() * 48);
       bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
       bctx.fillRect(x, y, r, r);
     }
     if (type === 'concrete') {
-      ctx.strokeStyle = 'rgba(40,42,40,0.28)';
+      // Expansion seams + subtle formwork tie holes
+      ctx.strokeStyle = 'rgba(34,37,35,0.34)';
       ctx.lineWidth = 2;
       ctx.strokeRect(1, 1, size - 2, size - 2);
+      ctx.beginPath();
+      ctx.moveTo(0, size * 0.5);
+      ctx.lineTo(size, size * 0.5);
+      ctx.stroke();
+      bctx.strokeStyle = '#383838';
+      bctx.lineWidth = 2;
+      bctx.strokeRect(1, 1, size - 2, size - 2);
+      for (const tx of [32, 128, 224]) {
+        for (const ty of [64, 192]) {
+          ctx.fillStyle = 'rgba(36,38,36,0.36)';
+          ctx.beginPath();
+          ctx.arc(tx, ty, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
   } else if (type === 'metal') {
-    // Brushed steel horizontal grain + rivet dots
-    for (let i = 0; i < 180; i++) {
+    rctx.fillStyle = '#929292';
+    rctx.fillRect(0, 0, size, size);
+    // Brushed steel horizontal grain + subtle oil-sheen variation
+    for (let i = 0; i < 220; i++) {
       const y = rand() * size;
-      const lum = Math.floor(85 + rand() * 38);
+      const lum = Math.floor(82 + rand() * 44);
       ctx.fillStyle = `rgba(${lum},${lum + 4},${lum + 8},0.35)`;
       ctx.fillRect(0, y, size, 1 + rand() * 2);
-      bctx.fillStyle = `rgb(${lum + 40},${lum + 40},${lum + 40})`;
+      bctx.fillStyle = `rgb(${lum + 38},${lum + 38},${lum + 38})`;
       bctx.fillRect(0, y, size, 1.5);
+      const rv = Math.floor(110 + rand() * 90);
+      rctx.fillStyle = `rgba(${rv},${rv},${rv},0.4)`;
+      rctx.fillRect(0, y, size, 1.5);
     }
-    // Subtle wear edges
-    ctx.strokeStyle = 'rgba(200,210,218,0.25)';
+    // Subtle brushed panel edges + rivets
+    ctx.strokeStyle = 'rgba(205,214,222,0.28)';
     ctx.strokeRect(2, 2, size - 4, size - 4);
+    rctx.strokeStyle = '#606060';
+    rctx.strokeRect(2, 2, size - 4, size - 4);
   } else if (type === 'asphalt' || type === 'gravel') {
-    const count = type === 'gravel' ? 1400 : 1200;
+    const count = type === 'gravel' ? 1600 : 1400;
+    if (type === 'asphalt') {
+      // Subtle worn tire-track lanes slightly glossier & darker
+      ctx.fillStyle = 'rgba(18,20,22,0.22)';
+      ctx.fillRect(size * 0.16, 0, size * 0.22, size);
+      ctx.fillRect(size * 0.62, 0, size * 0.22, size);
+      rctx.fillStyle = '#b4b4b4';
+      rctx.fillRect(size * 0.16, 0, size * 0.22, size);
+      rctx.fillRect(size * 0.62, 0, size * 0.22, size);
+    }
     for (let i = 0; i < count; i++) {
       const x = rand() * size;
       const y = rand() * size;
       const s = type === 'gravel' ? 2 + rand() * 4.5 : 1 + rand() * 2.5;
-      const shade = type === 'gravel' ? Math.floor(75 + rand() * 75) : Math.floor(32 + rand() * 42);
+      const shade = type === 'gravel' ? Math.floor(72 + rand() * 82) : Math.floor(28 + rand() * 46);
       ctx.fillStyle = `rgb(${shade},${shade - 2},${shade - 5})`;
       ctx.fillRect(x, y, s, s);
-      const b = Math.floor(70 + rand() * 120);
+      const b = Math.floor(65 + rand() * 130);
       bctx.fillStyle = `rgb(${b},${b},${b})`;
       bctx.fillRect(x, y, s, s);
+      const rv = Math.floor(165 + rand() * 80);
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect(x, y, s, s);
+    }
+    if (type === 'asphalt') {
+      // Hairline tar expansion crack
+      ctx.strokeStyle = 'rgba(14,15,17,0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, 92);
+      ctx.lineTo(84, 98);
+      ctx.lineTo(164, 88);
+      ctx.lineTo(size, 95);
+      ctx.stroke();
     }
   } else if (type === 'grass') {
-    for (let i = 0; i < 1500; i++) {
+    for (let i = 0; i < 1800; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const g = Math.floor(78 + rand() * 44);
-      const r = Math.floor(g * 0.72 + rand() * 14);
-      const b = Math.floor(g * 0.44);
+      const isDry = rand() < 0.14;
+      const g = isDry ? Math.floor(82 + rand() * 24) : Math.floor(74 + rand() * 48);
+      const r = isDry ? Math.floor(96 + rand() * 26) : Math.floor(g * 0.7 + rand() * 14);
+      const b = Math.floor(g * 0.42);
       ctx.fillStyle = `rgb(${r},${g},${b})`;
       ctx.fillRect(x, y, 2, 4 + rand() * 5);
-      bctx.fillStyle = `rgb(${100 + Math.floor(rand() * 70)},${100 + Math.floor(rand() * 70)},${100 + Math.floor(rand() * 70)})`;
+      const bv = 95 + Math.floor(rand() * 85);
+      bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
       bctx.fillRect(x, y, 2, 4);
+      const rv = 190 + Math.floor(rand() * 60);
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect(x, y, 2, 4);
     }
   } else if (type === 'rock') {
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 85; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const w = 16 + rand() * 42;
-      const h = 12 + rand() * 34;
-      const s = Math.floor(72 + rand() * 48);
-      ctx.fillStyle = `rgba(${s},${s + 2},${s + 4},0.5)`;
+      const w = 14 + rand() * 44;
+      const h = 10 + rand() * 34;
+      const s = Math.floor(66 + rand() * 56);
+      ctx.fillStyle = `rgba(${s},${s + 2},${s + 5},0.52)`;
       ctx.fillRect(x, y, w, h);
-      const b = Math.floor(60 + rand() * 140);
-      bctx.fillStyle = `rgba(${b},${b},${b},0.6)`;
+      const b = Math.floor(50 + rand() * 155);
+      bctx.fillStyle = `rgba(${b},${b},${b},0.65)`;
       bctx.fillRect(x, y, w, h);
+      const rv = Math.floor(145 + rand() * 95);
+      rctx.fillStyle = `rgba(${rv},${rv},${rv},0.6)`;
+      rctx.fillRect(x, y, w, h);
+    }
+    // Stratified granite mineral fissure lines + faint moss flecks
+    ctx.strokeStyle = 'rgba(28,31,34,0.38)';
+    ctx.lineWidth = 1.5;
+    for (let f = 0; f < 6; f++) {
+      const fy = rand() * size;
+      ctx.beginPath();
+      ctx.moveTo(0, fy);
+      ctx.lineTo(size * 0.5, fy + (rand() - 0.5) * 20);
+      ctx.lineTo(size, fy + (rand() - 0.5) * 14);
+      ctx.stroke();
     }
   } else {
     // soil, mud, glass, water fine organic variation
-    for (let i = 0; i < 950; i++) {
+    for (let i = 0; i < 1050; i++) {
       const x = rand() * size;
       const y = rand() * size;
       const s = 2 + rand() * 5;
       ctx.fillStyle = rand() > 0.5 ? c2 : c1;
       ctx.globalAlpha = 0.35;
       ctx.fillRect(x, y, s, s);
-      const b = Math.floor(90 + rand() * 75);
+      const b = Math.floor(85 + rand() * 85);
       bctx.fillStyle = `rgb(${b},${b},${b})`;
       bctx.fillRect(x, y, s, s);
+      const rv = type === 'mud' ? Math.floor(80 + rand() * 140) : Math.floor(185 + rand() * 65);
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect(x, y, s, s);
     }
     ctx.globalAlpha = 1;
   }
@@ -195,15 +314,87 @@ function createProceduralTextureSet(
   bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.anisotropy = maxAniso;
 
-  return { map, bumpMap };
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = maxAniso;
+
+  return { map, bumpMap, roughnessMap };
+}
+
+function createBarkMaterial(maxAniso: number, trackTex: (t: THREE.Texture) => void): THREE.MeshStandardMaterial {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+
+  const b = document.createElement('canvas');
+  b.width = size;
+  b.height = size;
+  const bctx = b.getContext('2d')!;
+
+  const rand = seededRand(88421);
+  ctx.fillStyle = '#473628';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#707070';
+  bctx.fillRect(0, 0, size, size);
+
+  // Vertical Appalachian pine/oak bark ridges and dark furrows
+  for (let i = 0; i < 160; i++) {
+    const x = rand() * size;
+    const w = 2 + rand() * 7;
+    const isFurrow = rand() < 0.42;
+    ctx.fillStyle = isFurrow
+      ? `rgba(26,18,12,${0.45 + rand() * 0.35})`
+      : `rgba(${86 + Math.floor(rand() * 28)},${68 + Math.floor(rand() * 22)},${52 + Math.floor(rand() * 18)},0.55)`;
+    ctx.fillRect(x, 0, w, size);
+    const bv = isFurrow ? Math.floor(30 + rand() * 45) : Math.floor(155 + rand() * 75);
+    bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bctx.fillRect(x, 0, w, size);
+  }
+  // Subtle pale lichen flecks
+  for (let i = 0; i < 38; i++) {
+    ctx.fillStyle = 'rgba(132,144,124,0.22)';
+    ctx.beginPath();
+    ctx.ellipse(rand() * size, rand() * size, 3 + rand() * 6, 2 + rand() * 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 3);
+  map.anisotropy = maxAniso;
+
+  const bumpMap = new THREE.CanvasTexture(b);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(2, 3);
+  bumpMap.anisotropy = maxAniso;
+
+  trackTex(map);
+  trackTex(bumpMap);
+
+  return new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map,
+    bumpMap,
+    bumpScale: 0.09,
+    roughness: 0.92,
+    metalness: 0.0,
+  });
 }
 
 export class PbrMaterialLibrary {
   private specs = new Map<SurfaceMaterialType, MaterialSpec>();
   private textures: THREE.Texture[] = [];
+  private barkMaterial: THREE.MeshStandardMaterial;
 
   constructor(renderer: THREE.WebGLRenderer, isSoftwareGl: boolean) {
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    this.barkMaterial = createBarkMaterial(maxAniso, (t) => this.textures.push(t));
 
     const defs: Array<{
       type: SurfaceMaterialType;
@@ -216,25 +407,26 @@ export class PbrMaterialLibrary {
       repeat: number;
     }> = [
       { type: 'soil', label: 'Appalachian Soil', description: 'Loamy forest earth with organic grit and soft impact absorption.', roughness: 0.92, metalness: 0.0, bumpScale: 0.06, impactColor: 0x6b4f35, repeat: 4 },
-      { type: 'mud', label: 'Wet Shoreline Mud', description: 'Saturated clay mud with low roughness sheen along creek banks.', roughness: 0.38, metalness: 0.04, bumpScale: 0.05, impactColor: 0x3b2a1c, repeat: 3 },
+      { type: 'mud', label: 'Wet Shoreline Mud', description: 'Saturated clay mud with low roughness sheen along creek banks.', roughness: 0.42, metalness: 0.04, bumpScale: 0.05, impactColor: 0x3b2a1c, repeat: 3 },
       { type: 'grass', label: 'Woodland Grass', description: 'Layered southeastern meadow turf and pine-needle understory.', roughness: 0.88, metalness: 0.0, bumpScale: 0.05, impactColor: 0x4f6338, repeat: 6 },
-      { type: 'gravel', label: 'Crushed Gravel', description: 'Compacted aggregate road shoulder and range floor.', roughness: 0.85, metalness: 0.02, bumpScale: 0.08, impactColor: 0x827d73, repeat: 4 },
-      { type: 'rock', label: 'Appalachian Granite', description: 'Fractured ridge bedrock with coarse mineral relief.', roughness: 0.78, metalness: 0.05, bumpScale: 0.1, impactColor: 0x9aa0a6, repeat: 3 },
-      { type: 'concrete', label: 'Reinforced Concrete', description: 'Poured military pad concrete with weathered expansion seams.', roughness: 0.82, metalness: 0.02, bumpScale: 0.05, impactColor: 0xb8bab6, repeat: 2 },
-      { type: 'asphalt', label: 'Installation Asphalt', description: 'Aggregate roadway tarmac with subtle tire wear and rain sheen.', roughness: 0.74, metalness: 0.04, bumpScale: 0.05, impactColor: 0x454a4f, repeat: 4 },
-      { type: 'wood', label: 'Structural Timber', description: 'Weathered pine planks and tactical barricade lumber.', roughness: 0.76, metalness: 0.0, bumpScale: 0.06, impactColor: 0xa67c52, repeat: 2 },
+      { type: 'gravel', label: 'Crushed Gravel', description: 'Compacted aggregate road shoulder and range floor.', roughness: 0.86, metalness: 0.02, bumpScale: 0.08, impactColor: 0x827d73, repeat: 4 },
+      { type: 'rock', label: 'Appalachian Granite', description: 'Fractured ridge bedrock with coarse mineral relief.', roughness: 0.8, metalness: 0.05, bumpScale: 0.1, impactColor: 0x9aa0a6, repeat: 3 },
+      { type: 'concrete', label: 'Reinforced Concrete', description: 'Poured military pad concrete with weathered expansion seams.', roughness: 0.84, metalness: 0.02, bumpScale: 0.05, impactColor: 0xb8bab6, repeat: 2 },
+      { type: 'asphalt', label: 'Installation Asphalt', description: 'Aggregate roadway tarmac with subtle tire wear and rain sheen.', roughness: 0.76, metalness: 0.04, bumpScale: 0.05, impactColor: 0x454a4f, repeat: 4 },
+      { type: 'wood', label: 'Structural Timber', description: 'Weathered pine planks and tactical barricade lumber.', roughness: 0.78, metalness: 0.0, bumpScale: 0.06, impactColor: 0xa67c52, repeat: 2 },
       { type: 'drywall', label: 'Interior Drywall', description: 'Matte gypsum interior partition paneling with chalky dust response.', roughness: 0.9, metalness: 0.0, bumpScale: 0.02, impactColor: 0xe6e2d8, repeat: 2 },
-      { type: 'brick', label: 'Masonry Brick', description: 'Kiln-fired red clay masonry with recessed mortar courses.', roughness: 0.84, metalness: 0.0, bumpScale: 0.09, impactColor: 0xa85542, repeat: 2 },
+      { type: 'brick', label: 'Masonry Brick', description: 'Kiln-fired red clay masonry with recessed mortar courses.', roughness: 0.85, metalness: 0.0, bumpScale: 0.09, impactColor: 0xa85542, repeat: 2 },
       { type: 'glass', label: 'Ballistic Glass', description: 'Reflective laminated glazing with crisp specular highlight and shatter VFX.', roughness: 0.08, metalness: 0.1, bumpScale: 0.01, impactColor: 0xcbe8f5, repeat: 1 },
-      { type: 'metal', label: 'AR500 Range Steel', description: 'Brushed tactical steel plating producing sparks and metallic clang.', roughness: 0.34, metalness: 0.88, bumpScale: 0.04, impactColor: 0xffc864, repeat: 2 },
+      { type: 'metal', label: 'AR500 Range Steel', description: 'Brushed tactical steel plating producing sparks and metallic clang.', roughness: 0.36, metalness: 0.86, bumpScale: 0.04, impactColor: 0xffc864, repeat: 2 },
       { type: 'water', label: 'Appalachian Water', description: 'Translucent flowing stream and calm pond water with specular ripples.', roughness: 0.12, metalness: 0.15, bumpScale: 0.03, impactColor: 0x8cc2d4, repeat: 4 },
     ];
 
     for (const d of defs) {
-      const { map, bumpMap } = createProceduralTextureSet(d.type, maxAniso);
+      const { map, bumpMap, roughnessMap } = createProceduralTextureSet(d.type, maxAniso);
       map.repeat.set(d.repeat, d.repeat);
       bumpMap.repeat.set(d.repeat, d.repeat);
-      this.textures.push(map, bumpMap);
+      roughnessMap.repeat.set(d.repeat, d.repeat);
+      this.textures.push(map, bumpMap, roughnessMap);
 
       let material: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
       if (d.type === 'glass') {
@@ -265,6 +457,7 @@ export class PbrMaterialLibrary {
           map,
           bumpMap,
           bumpScale: d.bumpScale,
+          roughnessMap,
           roughness: d.roughness,
           metalness: d.metalness,
         });
@@ -290,6 +483,10 @@ export class PbrMaterialLibrary {
     return this.specs.get(type)!.material;
   }
 
+  getBarkMaterial(): THREE.MeshStandardMaterial {
+    return this.barkMaterial;
+  }
+
   getAllSpecs(): MaterialSpec[] {
     return Array.from(this.specs.values());
   }
@@ -305,6 +502,7 @@ export class PbrMaterialLibrary {
   }
 
   dispose(): void {
+    this.barkMaterial.dispose();
     for (const spec of this.specs.values()) {
       spec.material.dispose();
     }

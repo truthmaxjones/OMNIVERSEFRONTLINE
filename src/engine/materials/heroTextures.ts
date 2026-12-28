@@ -595,9 +595,9 @@ export function createUsFlagPatchTexture(anisotropy = 4): THREE.CanvasTexture {
 }
 
 export interface WeaponMetalTextureBundle {
-  albedoMap: THREE.CanvasTexture;
-  normalMap: THREE.CanvasTexture;
-  roughnessMap: THREE.CanvasTexture;
+  albedoMap: THREE.Texture;
+  normalMap: THREE.Texture;
+  roughnessMap: THREE.Texture;
 }
 
 /**
@@ -611,6 +611,18 @@ export function createWeaponPbrTextures(
   tier: TextureQualityTier = 'medium',
   anisotropy = 4
 ): WeaponMetalTextureBundle {
+  if (typeof document === 'undefined') {
+    const col = new THREE.Color(baseHex);
+    const a = new THREE.DataTexture(
+      new Uint8Array([Math.round(col.r * 255), Math.round(col.g * 255), Math.round(col.b * 255), 255]),
+      1,
+      1
+    );
+    const n = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+    const r = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+    return { albedoMap: a, normalMap: n, roughnessMap: r };
+  }
+
   const size = getHeroTextureSize(tier, 512);
   const rand = seededNoise(baseHex ^ (surfaceType.length * 9973));
 

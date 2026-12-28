@@ -1,0 +1,199 @@
+OMNIVERSE: FRONTLINE
+VISUAL REALISM, WEAPON PRESENTATION, CHARACTER, ENVIRONMENT & ANIMATION OVERHAUL
+Google AI Studio / Gemini Max — Research and Implementation Milestone
+
+PROJECT CONTEXT
+You are working on the existing OmniVerse: FRONTLINE repository:
+https://github.com/truthmaxjones/OMNIVERSEFRONTLINE
+
+This is an existing, actively developed game. Do not create a replacement project, discard existing systems, or overwrite user work. First inspect the current repository, current branch, latest commits, project architecture, and the actual current implementation. The current build has already improved its main menu and M4A1 hero model. Preserve those improvements.
+
+The target is a maximum-realism modern military simulator, Android-first, with PC expansion planned. The first environment is the Proving Grounds / Appalachian-inspired military installation and surrounding wilderness. Cam Jones is the main player character and must remain recognizable to the user’s supplied reference images.
+
+IMPORTANT WORKFLOW
+1. Begin with a thorough research and code audit. Do not guess at the source of visual or animation defects.
+2. Research high-quality, reliable visual references for each asset category. Compare references with the current implementation and document concrete gaps.
+3. Use references for visual fidelity, proportions, materials, animation quality, and presentation. Do not copy copyrighted game assets, proprietary models, animations, textures, audio, or source code.
+4. After the audit, implement the highest-value upgrades in a controlled sequence. Do not stop after writing a plan if implementation can safely proceed.
+5. If the full scope cannot be completed in one run, finish a coherent, tested vertical slice and clearly identify what remains. Do not claim all 15 weapons or all systems are complete unless they actually are.
+6. Keep the project compiling and runnable. Avoid broad rewrites when targeted improvements are safer.
+7. Preserve existing user data, save compatibility, menu navigation, settings, and working gameplay.
+8. Do not add paid services, paid APIs, purchases, or paid assets. Use original procedural work, existing project assets, or free/licensed assets with verifiable usage rights.
+9. Keep all weapon work focused on fictional game presentation: exterior appearance, modular visual components, inspection, animation choreography, and abstract game-state behavior. Do not implement or document real-world weapon construction, internal engineering, operational instructions, or actionable ballistic/penetration behavior.
+
+MILESTONE A — REPOSITORY AUDIT AND RESEARCH
+- Pull/inspect the latest repository state before editing. Confirm branch and commit.
+- Map the rendering engine, scene graph, camera systems, character construction, animation system, weapon builders, environment generation, material pipeline, asset loading, audio, and performance controls.
+- Identify which weapons use dedicated models and which still use generic/shared procedural geometry.
+- Identify current first-person floating geometry and trace its actual source.
+- Identify the specific causes of Cam’s blocky appearance: geometry density, topology, proportions, shading normals, material response, texture resolution, rigging, or animation.
+- Research reference material for all 15 weapon exterior models, realistic human anatomy and skin rendering, forest/military environment materials, and believable game animation.
+- Prefer manufacturer/public product imagery, reputable 3D art references, anatomy references, animation/mocap demonstrations, and documented engine/rendering techniques.
+- Keep a concise reference/research log: source, what it informed, and any usage/license restrictions.
+- Establish a baseline: current build/test status, known defects, frame-time or FPS measurements where available, asset sizes, and mobile constraints.
+
+MILESTONE B — WEAPON QUALITY OVERHAUL: ALL 15
+The current first 15 weapon roster is:
+Handguns: SIG M17, Glock 19, Beretta M9.
+SMGs: HK MP5A3, HK MP7A2, UMP45.
+Rifles/carbines: M4A1, HK416A5, AK-12, FN SCAR-H, M27 IAR.
+Shotguns: Mossberg 500, Benelli M4.
+Precision rifles: M110, M40A5.
+
+Requirements:
+- Research each model independently. Do not treat different weapons as simple reskins of one generic mesh.
+- Improve recognizable exterior silhouette, overall proportions, component placement, surface transitions, and model-specific visual identity.
+- Build clean, appropriately detailed exterior geometry with consistent scale and believable assembly.
+- Improve PBR material response: metal, coated metal, polymer, rubber, wood where applicable, glass/optics, and painted surfaces.
+- Add restrained manufacturing detail, seams, fasteners, surface wear, edge variation, and finish differences where visually appropriate.
+- Improve sights, optics, stocks, grips, handguards, magazines, controls, sling interfaces, and other visible external components as visual assets only.
+- Provide coherent attachment/customization presentation without creating real-world build guidance.
+- Preserve and refine the M4A1 hero builder as the quality benchmark; do not regress its improved silhouette or detail.
+- Extend the high-quality asset pipeline to the other 14 weapons. If all cannot be brought to benchmark quality in this run, prioritize a few complete hero-quality examples and make the remaining work explicit.
+- Ensure weapon models have consistent origin, scale, orientation, naming, material conventions, and inspection support.
+- Add visual inspection views and quality checks for silhouette, clipping, missing parts, material errors, and transform alignment.
+- Do not claim that a model is research-accurate unless the reference comparison supports that claim.
+
+MILESTONE C — FIRST-PERSON FLOATING BLOCK BUG
+This is a visible defect and must be treated as a priority bug.
+- Reproduce it and locate the exact mesh/object responsible.
+- Inspect first-person camera parenting, weapon and hand attachment hierarchy, transform inheritance, pivot origins, animation offsets, placeholder/debug geometry, and visibility layers.
+- Check whether the block is an unintended primitive, bounding/debug helper, stale asset, duplicate mesh, or incorrectly transformed component.
+- Fix the underlying cause rather than hiding it with a camera offset or blanket visibility change.
+- Verify the fix with multiple weapons, idle, movement, aiming, firing, reload transitions, and camera changes.
+- Check third-person mode to ensure the fix does not break shared weapon state or character presentation.
+- Add a regression test or a repeatable visual QA check where practical.
+
+MILESTONE D — MAJOR ENVIRONMENT GRAPHICS UPGRADE
+Improve the actual playable Proving Grounds environment, not only menu screenshots or static showcase scenes.
+Research and implement improvements to:
+- Terrain shape, terrain material blending, soil, dirt, mud, gravel, rock, grass, leaf litter, and ground cover.
+- Tree species variation, trunks, bark, branches, canopy silhouettes, foliage density, shrubs, ferns, and forest-floor detail.
+- Natural transitions between forest, clearings, roads, streams, pond edges, and military installation spaces.
+- Paved and unpaved roads, tire wear, drainage, edges, shoulders, and surface variation.
+- Buildings, accessible interiors, concrete, brick, metal, glass, wood, and interior lighting.
+- Water appearance and interaction presentation for the stream and pond; preserve their distinction.
+- PBR materials with realistic roughness, normal detail, color variation, and physically plausible response.
+- Lighting, shadow quality, ambient occlusion where affordable, reflections where appropriate, fog, atmospheric perspective, and time-of-day presentation.
+- Weather response: rain, wet surfaces, puddles, mud darkening, and fog where supported.
+- Environmental storytelling and believable installation details without overwhelming the playable space.
+
+Important constraints:
+- Avoid a flat, repetitive, low-detail procedural landscape.
+- Avoid excessive high-poly geometry or huge uncompressed textures that overwhelm Android.
+- Use instancing, LODs, culling, texture atlases/arrays, sensible texture sizes, and adaptive quality settings where supported.
+- Maintain a high-quality close view and believable distant silhouettes.
+- Do not replace the whole environment unless the existing architecture truly requires it.
+- Keep the environment navigable and preserve collision and gameplay landmarks.
+- Measure performance before and after. Do not claim device performance has been verified without testing on a physical device.
+
+MILESTONE E — CAM JONES HUMAN REALISM OVERHAUL
+Cam is the primary character and must remain recognizable to the user’s supplied reference images. Do not replace him with a generic soldier.
+
+The current character may use articulated Three.js group pivots rather than a conventional skinned skeleton. Inspect the actual current code before deciding. If it still relies on rigid pivot groups, assess a migration toward a proper reusable skeletal rig and skinned mesh deformation. If a full migration is too risky for this milestone, implement a documented staged approach and do not misrepresent pivot animation as full skeletal skinning.
+
+Improve:
+- Head and skull silhouette, forehead, temples, cheekbones, jaw, chin, ears, nose, eyelids, eyes, lips, and mouth.
+- Natural facial proportions and smooth transitions between anatomical forms.
+- Skin material and texture: realistic pore-scale detail, subtle roughness variation, color variation, imperfections, and believable response to lighting. Avoid waxy/plastic skin and over-sharpened noise.
+- Beard and mustache: connected, layered reddish-brown/auburn appearance, natural density and direction, convincing silhouette, and proper integration around cheeks, jaw, chin, and upper lip. Avoid a painted-on beard or chunky polygon clumps.
+- Body anatomy: natural neck and trapezius transitions, shoulders, chest, back, arms, elbows, forearms, hands, fingers, pelvis, thighs, knees, calves, ankles, and feet.
+- Natural muscular athletic build, not exaggerated bodybuilder proportions.
+- Better topology, smooth shading, normal handling, and deformation at joints. Eliminate block-like limbs, sharp geometric seams, and visibly disconnected body parts.
+- Hands and fingers must look anatomically credible and support believable gripping poses.
+- Clothing and gear: realistic fabric folds, seams, thickness, fit, straps, pouches, boots, gloves, and deformation during movement. Avoid equipment floating away from the body or clipping through it.
+- Optional black rectangular glasses should remain a removable appearance option if already supported.
+- Preserve Cam’s established appearance and user likeness; do not make unapproved identity or facial-hair changes.
+
+Character QA:
+- Inspect front, side, rear, three-quarter, close-up face, and full-body views under neutral and outdoor lighting.
+- Check idle, breathing, walk, jog, sprint, crouch, prone, turn, interaction, and weapon-holding poses.
+- Check elbows, knees, shoulders, wrists, fingers, neck, waist, and ankles for deformation artifacts.
+- Compare against the user-provided reference images when available in the project context. Do not invent a claim of likeness validation if the references were not available to the run.
+
+MILESTONE F — WEAPON-SPECIFIC GAME ANIMATIONS AND SNIPER ANIMATION STUDY
+Research high-quality animation references and motion-capture demonstrations for believable character movement and game weapon presentation. Study professional animation principles: anticipation, weight, follow-through, timing, contact, pose readability, and smooth blending.
+
+Create distinct game animation sets for each weapon category and, where needed, each individual weapon:
+- Weapon-specific reload choreography and hand placement.
+- Distinct handling poses that reflect the weapon’s exterior form and game identity.
+- Smooth transitions between idle, low-ready, aiming, firing, reload, sprint, crouch, kneel, and prone.
+- Correct hand-to-weapon contact, grip alignment, shoulder contact, and head/eye presentation.
+- Sniper/precision-rifle game animation set: standing, kneeling, prone, transitions into and out of supported poses, aiming presentation, scope-view transitions, controlled idle movement, and recovery to a neutral pose.
+- Natural torso, shoulder, head, arm, wrist, and hand movement; avoid robotic or perfectly rigid upper-body motion.
+- First-person and third-person animations must represent the same underlying character and weapon state.
+- Animation blending must prevent snapping, sliding, teleporting hands, floating objects, and sudden pose discontinuities.
+- Use IK or stable hand targets where supported. If IK is not implemented, clearly state the limitation and avoid fake claims.
+- Keep reload and handling animation as fictional game choreography, not real-world instruction. Do not reproduce step-by-step real weapon operation.
+- Do not reuse one generic reload clip for all weapons and label it weapon-specific.
+- Provide a practical animation review scene or test harness with playback, pause, scrub, and camera views if the current architecture supports it.
+
+MILESTONE G — SHARED GAMEPLAY / ANIMATION / VISUAL EVENT COORDINATION
+Audit and improve the shared event/state architecture so that:
+- Weapon state, ammo display, character animation, sound, visual effects, and HUD stay synchronized.
+- Reload completion, interruption, weapon switching, movement, and camera changes do not leave stale states.
+- First-person and third-person views read from the same authoritative gameplay state.
+- Audio and visual cues trigger at intentional animation events rather than arbitrary timers.
+- Animation interruption and recovery are handled safely.
+- No duplicate reload, firing, or footstep events occur during blending or repeated state updates.
+
+MILESTONE H — AUDIO AND PRESENTATION CHECK
+Preserve any existing audio improvements. Review firing, reload, weapon handling, footsteps, ambience, weather, and environment audio.
+- Prefer original, recorded, or clearly licensed sounds with a documented asset/license register.
+- Do not rip audio from commercial games or use unlicensed sound libraries.
+- Replace generic placeholder sounds only when suitable legal assets are available.
+- Synchronize sound events to animation and game state.
+- Provide volume controls and avoid excessive simultaneous voices.
+- Optimize audio loading and memory use for Android.
+- If legal high-quality audio is not available, keep a clean asset interface and clearly label placeholders rather than pretending they are final.
+
+MILESTONE I — PERFORMANCE, MOBILE, AND QUALITY GATES
+Target Android first, including constrained devices. The user’s current testing device is a Motorola Moto G Play (2024), Android 14, so do not assume flagship hardware.
+- Use adaptive rendering quality, sensible LODs, instancing, culling, texture budgets, and efficient geometry.
+- Keep camera and controls responsive.
+- Prevent excessive draw calls, memory spikes, shader compilation stalls, and long asset-loading pauses.
+- Profile before and after where tools permit.
+- Preserve landscape/full-screen mobile layout and touch usability.
+- Do not reduce visual quality globally to solve one performance issue; use scalable quality tiers.
+- Run TypeScript checks, lint, unit tests, production build, and existing project validation suites.
+- Add targeted tests for the floating block fix, asset integrity, animation state transitions, and first-/third-person consistency where practical.
+- Clearly distinguish automated tests, browser testing, emulator testing, and physical-device testing. Never claim physical Android testing unless actually performed.
+
+IMPLEMENTATION ORDER
+1. Audit and baseline; identify the floating block’s exact cause.
+2. Fix floating block and add regression coverage.
+3. Upgrade Cam’s anatomy, materials, and rigging foundations without losing likeness.
+4. Upgrade M4A1 and build a reusable high-quality exterior asset pipeline for the full 15-weapon roster.
+5. Implement weapon-specific game reload/handling animations and sniper animation set.
+6. Improve the playable environment materials, vegetation, terrain, lighting, and atmosphere.
+7. Synchronize animation, gameplay state, audio, and HUD.
+8. Optimize, test, and validate the integrated build.
+
+Do not sacrifice correctness to claim that every item is complete. If scope is too large, deliver a complete, polished vertical slice that demonstrates the intended final quality across:
+- Cam’s face and full body,
+- M4A1 plus at least one distinct weapon from another category,
+- weapon-specific reload choreography,
+- sniper animation poses,
+- first-person floating-block fix,
+- a representative playable forest / installation environment upgrade.
+
+Then document the remaining roster and environment work as explicit follow-on tasks.
+
+FINAL REPORT REQUIRED
+At completion, provide:
+1. Current branch and starting/ending commit hashes.
+2. Research sources used and what each informed; asset licensing status.
+3. Exact root cause and fix for the floating block.
+4. Weapon-by-weapon status for all 15: researched, modeled, detailed, inspected, animation coverage, and remaining gaps.
+5. Cam changes: geometry, topology, textures/materials, rig type, animation coverage, and remaining limitations.
+6. Environment systems changed and what is genuinely improved in the playable scene.
+7. Sniper animation coverage and weapon-specific reload coverage.
+8. Audio assets added/replaced and their licenses.
+9. Files changed and important architecture decisions.
+10. Tests actually run and their exact results.
+11. Performance measurements and hardware/browser used, if available.
+12. Known bugs, placeholders, incomplete work, and next recommended milestone.
+13. Confirm whether changes were committed and pushed. Do not claim a push unless it succeeded.
+
+QUALITY STANDARD
+The result must be visibly and structurally better, not merely renamed, cosmetically described, or represented by static screenshots. Prioritize natural human anatomy, convincing materials, coherent animations, distinctive weapon models, a richer playable world, and stable mobile performance. Preserve all working features and report limitations honestly.

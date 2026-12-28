@@ -93,6 +93,9 @@ export default function App() {
 
   // Workshop UI local states
   const [workshopAnim, setWorkshopAnim] = useState<CharacterAnimPreset>('idle');
+  const [workshopAnimPaused, setWorkshopAnimPaused] = useState(false);
+  const [workshopAnimScrub01, setWorkshopAnimScrub01] = useState<number | null>(null);
+  const [workshopWeaponId, setWorkshopWeaponId] = useState<string>('m4a1');
   const [workshopLighting, setWorkshopLighting] = useState<WorkshopLightingPreset>('studio_neutral');
   const [skeletonVisible, setSkeletonVisible] = useState(false);
 
@@ -495,13 +498,35 @@ export default function App() {
           appearance={saveState.camAppearance}
           savedOutfits={saveState.savedOutfits}
           animPreset={workshopAnim}
+          animPaused={workshopAnimPaused}
+          animScrub01={workshopAnimScrub01}
+          workshopWeaponId={workshopWeaponId}
           lighting={workshopLighting}
           skeletonVisible={skeletonVisible}
           returnLabel={returnScreen === 'playing' ? 'Return to Proving Grounds' : 'Main Menu'}
           onUpdateAppearance={handleUpdateAppearance}
           onSelectAnim={(preset) => {
             setWorkshopAnim(preset);
-            engineRef.current?.setWorkshopControls({ animPreset: preset });
+            // Automatically switch to M40A5 when reviewing Sniper Study poses
+            if (preset.startsWith('sniper_') && workshopWeaponId !== 'm40a5') {
+              setWorkshopWeaponId('m40a5');
+              engineRef.current?.setWorkshopControls({ animPreset: preset, weaponId: 'm40a5' });
+            } else {
+              engineRef.current?.setWorkshopControls({ animPreset: preset });
+            }
+          }}
+          onToggleAnimPaused={() => {
+            const next = !workshopAnimPaused;
+            setWorkshopAnimPaused(next);
+            engineRef.current?.setWorkshopControls({ animPaused: next });
+          }}
+          onScrubAnim={(phase01) => {
+            setWorkshopAnimScrub01(phase01);
+            engineRef.current?.setWorkshopControls({ animScrub01: phase01 });
+          }}
+          onSelectWorkshopWeapon={(wid) => {
+            setWorkshopWeaponId(wid);
+            engineRef.current?.setWorkshopControls({ weaponId: wid });
           }}
           onSelectLighting={(l) => {
             setWorkshopLighting(l);
@@ -518,7 +543,12 @@ export default function App() {
           onZoom={(delta) => engineRef.current?.adjustStudioZoom(delta)}
           onSaveOutfit={handleSaveOutfit}
           onLoadOutfit={handleLoadOutfit}
-          onExit={() => setScreen(returnScreen)}
+          onExit={() => {
+            setWorkshopAnimPaused(false);
+            setWorkshopAnimScrub01(null);
+            engineRef.current?.setWorkshopControls({ animPaused: false, animScrub01: null });
+            setScreen(returnScreen);
+          }}
         />
       )}
 

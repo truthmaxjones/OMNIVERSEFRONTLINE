@@ -241,15 +241,23 @@ export function buildHeroM4A1(
 
   const opticGlassMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x1b4f6e,
-      emissive: 0x092434,
-      emissiveIntensity: 0.45,
-      metalness: 0.15,
+      color: 0x3b7492,
+      emissive: 0x061b26,
+      emissiveIntensity: 0.16,
+      metalness: 0.08,
       roughness: 0.05,
       clearcoat: 1.0,
       clearcoatRoughness: 0.04,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     })
   );
+
+  const opticHousingMat = receiverMat.clone();
+  opticHousingMat.side = THREE.DoubleSide;
+  trackMat(opticHousingMat);
 
   const redDotMat = trackMat(
     new THREE.MeshBasicMaterial({ color: 0xff3b28 })
@@ -1326,7 +1334,7 @@ export function buildHeroM4A1(
       [0.0205, 0.032],
       [0.0205, 0.058],
     ];
-    const bodyTube = new THREE.Mesh(trackGeo(latheAlongZ(bodyPts, 20)), receiverMat);
+    const bodyTube = new THREE.Mesh(trackGeo(latheAlongZ(bodyPts, 20)), opticHousingMat);
     bodyTube.position.set(0, railMountY + 0.036, opticZ);
 
     // Battery compartment & brightness turret on upper-right
@@ -1342,16 +1350,16 @@ export function buildHeroM4A1(
     topTurret.position.set(0, railMountY + 0.056, opticZ);
 
     const frontLens = new THREE.Mesh(
-      trackGeo(new THREE.CircleGeometry(0.0165, 16)),
+      trackGeo(new THREE.CircleGeometry(0.016, 16)),
       opticGlassMat
     );
-    frontLens.position.set(0, railMountY + 0.036, opticZ + 0.055);
+    frontLens.position.set(0, railMountY + 0.036, opticZ + 0.046);
     const rearLens = new THREE.Mesh(
-      trackGeo(new THREE.CircleGeometry(0.0155, 16)),
+      trackGeo(new THREE.CircleGeometry(0.015, 16)),
       opticGlassMat
     );
     rearLens.rotation.y = Math.PI;
-    rearLens.position.set(0, railMountY + 0.036, opticZ - 0.053);
+    rearLens.position.set(0, railMountY + 0.036, opticZ - 0.044);
     const dot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.0022, 8, 8)), redDotMat);
     dot.position.set(0, railMountY + 0.036, opticZ);
 
@@ -1387,18 +1395,18 @@ export function buildHeroM4A1(
     const objR = isLpvo ? 0.021 : 0.0225;
 
     const tube = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.0155, 0.0155, scopeLen, 18)).rotateX(Math.PI / 2),
-      receiverMat
+      trackGeo(new THREE.CylinderGeometry(0.0155, 0.0155, scopeLen, 18, 1, true)).rotateX(Math.PI / 2),
+      opticHousingMat
     );
     tube.position.set(0, railMountY + 0.038, opticZ);
     const objBell = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(objR, 0.016, 0.056, 18)).rotateX(Math.PI / 2),
-      receiverMat
+      trackGeo(new THREE.CylinderGeometry(objR, 0.016, 0.056, 18, 1, true)).rotateX(Math.PI / 2),
+      opticHousingMat
     );
     objBell.position.set(0, railMountY + 0.038, opticZ + scopeLen * 0.42);
     const occBell = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.016, 0.0195, 0.044, 18)).rotateX(Math.PI / 2),
-      receiverMat
+      trackGeo(new THREE.CylinderGeometry(0.016, 0.0195, 0.044, 18, 1, true)).rotateX(Math.PI / 2),
+      opticHousingMat
     );
     occBell.position.set(0, railMountY + 0.038, opticZ - scopeLen * 0.42);
 

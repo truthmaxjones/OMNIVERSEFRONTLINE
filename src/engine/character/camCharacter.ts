@@ -20,6 +20,8 @@ import {
   HumanoidBoneName,
   HumanoidSkeletonRig,
 } from './humanoidRig';
+import { WeaponReloadStyle } from '../weapons/fpHandRig';
+import { WeaponCategory } from '../../types/game';
 
 /**
  * Creates a smooth sculpted organic human head BufferGeometry using
@@ -351,6 +353,14 @@ export interface CamRigAnimationInput {
   equipOffset01?: number;
   /** Optional turn angular velocity (rad/s) for natural upper-body lead */
   turnRate?: number;
+  /** Weapon-specific reload style & category for distinct 3P handling choreography */
+  reloadStyle?: WeaponReloadStyle;
+  weaponCategory?: WeaponCategory;
+  /** Synchronized bolt/pump cycle (0..1) for bolt-action & pump 3P arm motion */
+  boltCycle01?: number;
+  /** Animation Review Harness controls (Character Workshop play/pause & timeline scrub) */
+  paused?: boolean;
+  manualScrubPhase01?: number | null;
 }
 
 export class CamJonesCharacter {
@@ -395,6 +405,7 @@ export class CamJonesCharacter {
   private readonly characterForwardW = new THREE.Vector3();
   private readonly characterUpW = new THREE.Vector3(0, 1, 0);
   private readonly torsoSkinnedMesh: THREE.SkinnedMesh;
+  private readonly skinnedLimbMeshes: THREE.SkinnedMesh[] = [];
 
   // Facial parts for expression, eye movement & natural blinking
   private readonly eyeL = new THREE.Group();
@@ -976,16 +987,33 @@ export class CamJonesCharacter {
 
     this.chest.add(this.vestGroup);
 
-    // --- 6. SCULPTED ANATOMICAL NECK & CAM JONES HUMAN HEAD ---
-    const neckLoft = this.trackGeo(
-      buildAnatomicalLoft([
-        { y: -0.015, rx: 0.072, rz: 0.068 },
-        { y: 0.035, rx: 0.062, rz: 0.06 },
-        { y: 0.085, rx: 0.058, rz: 0.058 },
-        { y: 0.115, rx: 0.06, rz: 0.062 },
-      ], 18)
+    // --- 6. DEFORMABLE SKINNED ANATOMICAL NECK (Chest -> Neck -> Head seamless occipital/trapezius blend) ---
+    const neckBaseY = py + 0.290 + 0.255;
+    const neckSkinnedMesh = createSkinnedAnatomicalLoft(
+      [
+        { y: neckBaseY - 0.025, rx: 0.082, rz: 0.076, zOff: 0.002, weights: [{ bone: 'Chest', weight: 0.85 }, { bone: 'Neck', weight: 0.15 }] },
+        { y: neckBaseY + 0.015, rx: 0.064, rz: 0.064, zOff: 0.004, weights: [{ bone: 'Chest', weight: 0.35 }, { bone: 'Neck', weight: 0.65 }] },
+        { y: neckBaseY + 0.055, rx: 0.056, rz: 0.058, zOff: 0.006, weights: [{ bone: 'Neck', weight: 0.80 }, { bone: 'Head', weight: 0.20 }] },
+        { y: neckBaseY + 0.095, rx: 0.056, rz: 0.060, zOff: 0.008, weights: [{ bone: 'Neck', weight: 0.30 }, { bone: 'Head', weight: 0.70 }] },
+        { y: neckBaseY + 0.125, rx: 0.060, rz: 0.064, zOff: 0.008, weights: [{ bone: 'Head', weight: 1.0 }] },
+      ],
+      20,
+      this.rig,
+      this.skinMat
     );
-    this.neck.add(new THREE.Mesh(neckLoft, this.skinMat));
+    this.trackGeo(neckSkinnedMesh.geometry);
+    neckSkinnedMesh.castShadow = true;
+    neckSkinnedMesh.receiveShadow = true;
+    this.root.add(neckSkinnedMesh);
+    this.skinnedLimbMeshes.push(neckSkinnedMesh);
+
+    // Tactical combat shirt mandarin collar ring bridging torso-to-neck cleanly
+    const shirtCollar = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.069, 0.079, 0.044, 18, 1, false)),
+      this.shirtMat
+    );
+    shirtCollar.position.set(0, 0.258, 0.002);
+    this.chest.add(shirtCollar);
 
     // High-resolution anatomically sculpted human head mesh (ZERO box nose/brow!)
     const headSegs = qualityTier === 'low' ? 32 : 48;
@@ -1166,27 +1194,7 @@ export class CamJonesCharacter {
     this.capGroup.add(capDome, capBrim);
     this.head.add(this.capGroup);
 
-    // --- 11. SCULPTED ARMS, US FLAG PATCH, 5-FINGERED GLOVED HANDS & WATCH ---
-    const upperArmLoft = this.trackGeo(
-      buildAnatomicalLoft([
-        { y: 0.045, rx: 0.064, rz: 0.064 }, // sculpted deltoid cap
-        { y: -0.04, rx: 0.062, rz: 0.062 }, // deltoid sweep
-        { y: -0.14, rx: 0.056, rz: 0.06, pinchFront: 0.08 }, // bicep/tricep fullness
-        { y: -0.255, rx: 0.047, rz: 0.048 }, // elbow joint taper
-        { y: -0.295, rx: 0.044, rz: 0.045 },
-      ], 16)
-    );
-
-    const forearmLoft = this.trackGeo(
-      buildAnatomicalLoft([
-        { y: 0.015, rx: 0.046, rz: 0.048 },
-        { y: -0.06, rx: 0.048, rz: 0.051 }, // brachioradialis muscular taper
-        { y: -0.16, rx: 0.039, rz: 0.041 },
-        { y: -0.245, rx: 0.033, rz: 0.034 }, // wrist cuff
-        { y: -0.268, rx: 0.035, rz: 0.036 }, // glove gauntlet transition
-      ], 16)
-    );
-
+    // --- 11. FULL-BODY SKINNED ARMS, US FLAG PATCH, 5-FINGERED GLOVED HANDS & WATCH ---
     // Sculpted Trapezius & Clavicle Shoulder Yoke (eliminates torso-to-deltoid step!)
     const shoulderYoke = new THREE.Mesh(
       this.trackGeo(new THREE.CapsuleGeometry(0.078, 0.28, 8, 16)),
@@ -1198,6 +1206,10 @@ export class CamJonesCharacter {
     this.chest.add(shoulderYoke);
 
     const deltoidCapGeo = this.trackGeo(new THREE.SphereGeometry(0.072, 16, 12));
+    const shoulderBindX = CAM_ANATOMY.shoulderHalfWidthM * 0.93;
+    const shoulderBindY = py + 0.075 + 0.215 + 0.212;
+    const elbowBindY = shoulderBindY - CAM_ANATOMY.upperArmLenM;
+    const wristBindY = elbowBindY - CAM_ANATOMY.forearmLenM * 0.88;
 
     const buildArm = (
       side: 1 | -1,
@@ -1205,16 +1217,41 @@ export class CamJonesCharacter {
       elbow: THREE.Bone,
       hand: THREE.Bone
     ) => {
+      const shName: HumanoidBoneName = side === 1 ? 'ShoulderL' : 'ShoulderR';
+      const elName: HumanoidBoneName = side === 1 ? 'ElbowL' : 'ElbowR';
+      const wrName: HumanoidBoneName = side === 1 ? 'WristL' : 'WristR';
+      const xOff = side * shoulderBindX;
+
+      // Seamless deformable SkinnedMesh arm sleeve spanning Wrist -> Elbow -> Shoulder -> Chest (ascending Y for outward normals)
+      const armSkinned = createSkinnedAnatomicalLoft(
+        [
+          { y: wristBindY - 0.022, rx: 0.035, rz: 0.036, xOff, weights: [{ bone: wrName, weight: 1.0 }] },
+          { y: wristBindY + 0.008, rx: 0.033, rz: 0.034, xOff, weights: [{ bone: elName, weight: 0.40 }, { bone: wrName, weight: 0.60 }] },
+          { y: elbowBindY - 0.155, rx: 0.039, rz: 0.041, xOff, weights: [{ bone: elName, weight: 0.90 }, { bone: wrName, weight: 0.10 }] },
+          { y: elbowBindY - 0.058, rx: 0.048, rz: 0.051, xOff, weights: [{ bone: shName, weight: 0.12 }, { bone: elName, weight: 0.88 }] },
+          { y: elbowBindY, rx: 0.046, rz: 0.048, xOff, weights: [{ bone: shName, weight: 0.45 }, { bone: elName, weight: 0.55 }] },
+          { y: elbowBindY + 0.042, rx: 0.048, rz: 0.049, xOff, weights: [{ bone: shName, weight: 0.72 }, { bone: elName, weight: 0.28 }] },
+          { y: shoulderBindY - 0.145, rx: 0.056, rz: 0.059, xOff, weights: [{ bone: shName, weight: 0.92 }, { bone: elName, weight: 0.08 }] },
+          { y: shoulderBindY - 0.035, rx: 0.062, rz: 0.062, xOff, weights: [{ bone: shName, weight: 1.0 }] },
+          { y: shoulderBindY + 0.042, rx: 0.063, rz: 0.063, xOff, weights: [{ bone: 'Chest', weight: 0.35 }, { bone: shName, weight: 0.65 }] },
+        ],
+        16,
+        this.rig,
+        this.shirtMat
+      );
+      this.trackGeo(armSkinned.geometry);
+      armSkinned.castShadow = true;
+      armSkinned.receiveShadow = true;
+      this.root.add(armSkinned);
+      this.skinnedLimbMeshes.push(armSkinned);
+
       // Seamless sculpted deltoid cap bridging clavicle yoke into bicep sleeve
       const deltoidCap = new THREE.Mesh(deltoidCapGeo, this.shirtMat);
-      deltoidCap.scale.set(0.96, 1.12, 1.04);
-      deltoidCap.position.set(side * -0.008, 0.014, 0);
+      deltoidCap.scale.set(0.84, 0.98, 0.92);
+      deltoidCap.position.set(side * -0.014, 0.008, 0);
       shoulder.add(deltoidCap);
 
-      const upperMesh = new THREE.Mesh(upperArmLoft, this.shirtMat);
-      shoulder.add(upperMesh);
-
-      // Shoulder sleeve Velcro pocket & embroidered US Flag Patch on left arm (angled slightly forward for visibility)
+      // Shoulder sleeve Velcro pocket & embroidered US Flag Patch on left arm
       const sleeveVelcro = new THREE.Mesh(
         this.trackGeo(buildSapiPlateGeometry(0.068, 0.095, 0.006)),
         this.vestMat
@@ -1232,9 +1269,6 @@ export class CamJonesCharacter {
         flagMesh.position.set(0.066, -0.054, 0.018);
         shoulder.add(flagMesh);
       }
-
-      const forearmMesh = new THREE.Mesh(forearmLoft, this.shirtMat);
-      elbow.add(forearmMesh);
 
       // Sculpted 5-Fingered Tactical Gloved Hand (Palm, Knuckle Armor, Thumb, 4 Articulated Fingers)
       const palm = new THREE.Mesh(
@@ -1317,27 +1351,10 @@ export class CamJonesCharacter {
     this.weaponMount.position.set(0, -0.052, 0.045);
     this.handR.add(this.weaponMount);
 
-    // --- 12. SCULPTED LEGS, ARTICULATED KNEE PADS & LACED COMBAT BOOTS (Bottom strictly at y=0.00m) ---
-    const thighLoft = this.trackGeo(
-      buildAnatomicalLoft([
-        { y: 0.02, rx: 0.092, rz: 0.096 },
-        { y: -0.1, rx: 0.088, rz: 0.094, pinchFront: 0.06 }, // quadriceps volume
-        { y: -0.25, rx: 0.078, rz: 0.082 },
-        { y: -0.39, rx: 0.067, rz: 0.069 },
-        { y: -0.44, rx: 0.063, rz: 0.065 },
-      ], 16)
-    );
-
-    const shinLoft = this.trackGeo(
-      buildAnatomicalLoft([
-        { y: 0.02, rx: 0.064, rz: 0.066 },
-        { y: -0.11, rx: 0.065, rz: 0.07, zShift: -0.005 }, // gastrocnemius calf contour
-        { y: -0.24, rx: 0.056, rz: 0.058 },
-        { y: -0.35, rx: 0.052, rz: 0.054 }, // bloused trouser cuff over boot shaft
-        { y: -0.385, rx: 0.048, rz: 0.05 },
-      ], 16)
-    );
-
+    // --- 12. FULL-BODY SKINNED LEGS, ARTICULATED KNEE PADS & LACED COMBAT BOOTS (Bottom strictly at y=0.00m) ---
+    const hipBindY = py + CAM_ANATOMY.hipOffsetY;
+    const kneeBindY = hipBindY - CAM_ANATOMY.thighLenM;
+    const ankleBindY = kneeBindY - CAM_ANATOMY.shinLenM;
     const bootGeo = this.trackGeo(buildSculptedBootGeometry());
 
     const buildLeg = (
@@ -1346,7 +1363,33 @@ export class CamJonesCharacter {
       knee: THREE.Bone,
       ankle: THREE.Bone
     ) => {
-      hip.add(new THREE.Mesh(thighLoft, this.pantsMat));
+      const hipName: HumanoidBoneName = side === 1 ? 'HipL' : 'HipR';
+      const kneeName: HumanoidBoneName = side === 1 ? 'KneeL' : 'KneeR';
+      const ankleName: HumanoidBoneName = side === 1 ? 'AnkleL' : 'AnkleR';
+      const xOff = side * 0.102;
+
+      // Seamless deformable SkinnedMesh trouser leg spanning Ankle -> Knee -> Hip -> Pelvis (ascending Y for outward normals)
+      const legSkinned = createSkinnedAnatomicalLoft(
+        [
+          { y: ankleBindY + 0.012, rx: 0.048, rz: 0.050, xOff, weights: [{ bone: kneeName, weight: 0.30 }, { bone: ankleName, weight: 0.70 }] },
+          { y: ankleBindY + 0.048, rx: 0.052, rz: 0.054, xOff, weights: [{ bone: kneeName, weight: 0.70 }, { bone: ankleName, weight: 0.30 }] },
+          { y: kneeBindY - 0.235, rx: 0.056, rz: 0.058, xOff, weights: [{ bone: kneeName, weight: 0.92 }, { bone: ankleName, weight: 0.08 }] },
+          { y: kneeBindY - 0.105, rx: 0.065, rz: 0.070, xOff, zOff: -0.005, weights: [{ bone: hipName, weight: 0.10 }, { bone: kneeName, weight: 0.90 }] },
+          { y: kneeBindY, rx: 0.064, rz: 0.066, xOff, weights: [{ bone: hipName, weight: 0.42 }, { bone: kneeName, weight: 0.58 }] },
+          { y: kneeBindY + 0.045, rx: 0.068, rz: 0.070, xOff, weights: [{ bone: hipName, weight: 0.72 }, { bone: kneeName, weight: 0.28 }] },
+          { y: hipBindY - 0.245, rx: 0.078, rz: 0.082, xOff, weights: [{ bone: hipName, weight: 0.92 }, { bone: kneeName, weight: 0.08 }] },
+          { y: hipBindY - 0.095, rx: 0.089, rz: 0.095, xOff, weights: [{ bone: hipName, weight: 1.0 }] },
+          { y: hipBindY + 0.025, rx: 0.092, rz: 0.096, xOff, weights: [{ bone: 'Pelvis', weight: 0.38 }, { bone: hipName, weight: 0.62 }] },
+        ],
+        16,
+        this.rig,
+        this.pantsMat
+      );
+      this.trackGeo(legSkinned.geometry);
+      legSkinned.castShadow = true;
+      legSkinned.receiveShadow = true;
+      this.root.add(legSkinned);
+      this.skinnedLimbMeshes.push(legSkinned);
 
       // Contoured tactical cargo pocket on outer thigh
       const cargoPocket = new THREE.Mesh(
@@ -1364,8 +1407,6 @@ export class CamJonesCharacter {
       );
       kneePad.position.set(0, -0.01, 0.066);
       knee.add(kneePad);
-
-      knee.add(new THREE.Mesh(shinLoft, this.pantsMat));
 
       // Boot upper ankle shaft + padded collar
       const bootShaft = new THREE.Mesh(
@@ -1736,8 +1777,13 @@ export class CamJonesCharacter {
   }
 
   public update(dt: number, input: CamRigAnimationInput): void {
-    const safeDt = Math.min(dt, 0.05);
-    this.elapsed += safeDt;
+    const safeDt = input.paused ? 0 : Math.min(dt, 0.05);
+    const hasManualScrub = input.manualScrubPhase01 != null;
+    if (hasManualScrub) {
+      this.elapsed = (input.manualScrubPhase01 ?? 0) * 2.4;
+    } else {
+      this.elapsed += safeDt;
+    }
 
     // Natural smooth eyelid blinking (rotates curved lid cap downward over eyeball)
     this.blinkTimer -= safeDt;
@@ -1745,7 +1791,7 @@ export class CamJonesCharacter {
       this.blinkTimer = 2.4 + (Math.sin(this.elapsed * 3.7) * 0.5 + 0.5) * 3.2;
     }
     const blinkWindow = this.blinkTimer < 0.13 ? Math.sin((this.blinkTimer / 0.13) * Math.PI) : 0;
-    this.blinkAmount = THREE.MathUtils.damp(this.blinkAmount, blinkWindow, 24, safeDt);
+    this.blinkAmount = THREE.MathUtils.damp(this.blinkAmount, blinkWindow, 24, safeDt || 0.016);
     this.eyelidL.rotation.x = this.blinkAmount * 0.88;
     this.eyelidR.rotation.x = this.blinkAmount * 0.88;
 
@@ -1771,6 +1817,8 @@ export class CamJonesCharacter {
 
     let legSwingL = 0;
     let legSwingR = 0;
+    let hipRollL = 0;
+    let hipRollR = 0;
     let kneeBendL = 0.05;
     let kneeBendR = 0.05;
     let anklePitchL = 0;
@@ -1798,14 +1846,18 @@ export class CamJonesCharacter {
             : input.moveSpeed;
 
     const isSwimming = preset === 'swim' || input.waterDepth > 1.15;
-    const isProne = preset === 'prone';
+    const isSniperProne = preset === 'sniper_prone';
+    const isSniperKneel = preset === 'sniper_kneel';
+    const isSniperStand = preset === 'sniper_stand';
+    const isProne = preset === 'prone' || isSniperProne;
     const isCrouch = preset === 'crouch';
-    const isKneel = preset === 'kneel';
+    const isKneel = preset === 'kneel' || isSniperKneel;
     const isJump = preset === 'jump' || !input.isGrounded;
     const isInteract = preset === 'interact' || input.interactTimer > 0;
     const isReloadPreset = preset === 'reload';
+    const reloadStyle: WeaponReloadStyle = input.reloadStyle ?? 'rifle';
     const reloadProgress = isReloadPreset
-      ? (this.elapsed % 2.1) / 2.1
+      ? (hasManualScrub ? (input.manualScrubPhase01 ?? 0) : (this.elapsed % 2.1) / 2.1)
       : (input.reloadProgress01 ?? 0);
     const reloadBlend = isReloadPreset
       ? Math.sin(Math.min(1, reloadProgress * 1.15) * Math.PI)
@@ -1814,13 +1866,18 @@ export class CamJonesCharacter {
       ? Math.sin(reloadProgress * Math.PI)
       : (input.reloadTilt01 ?? 0);
     const isReloading = isReloadPreset || reloadBlend > 0.02;
-    const isAim = !isReloading && (preset === 'weapon_aim' || input.isAiming);
+    const isAim = !isReloading && (preset === 'weapon_aim' || isSniperStand || isSniperKneel || isSniperProne || input.isAiming);
     const isWeaponReady = preset === 'weapon_ready';
     const isWeatherReact = preset === 'weather_react' || (input.weatherRain && speed < 0.3 && !isAim && !isReloading);
     const equipOffset = input.equipOffset01 ?? 0;
+    const boltCycle01 = input.boltCycle01 ?? 0;
+
+    if (hasManualScrub) {
+      this.gaitPhase = (input.manualScrubPhase01 ?? 0) * Math.PI * 2;
+    }
 
     if (isSwimming) {
-      this.gaitPhase += safeDt * 4.4;
+      if (!hasManualScrub) this.gaitPhase += safeDt * 4.4;
       targetPelvisY = 0.62;
       targetPelvisPitch = 1.18;
       targetHeadPitch = -0.75;
@@ -1834,6 +1891,29 @@ export class CamJonesCharacter {
       armPitchR = -1.6 - Math.cos(this.gaitPhase) * 0.65;
       elbowBendL = -0.5;
       elbowBendR = -0.5;
+    } else if (isSniperProne) {
+      // Sniper Study: Grounded Prone Marksman Stance (splayed boots, elevated chest, steady cheek weld)
+      const slowBreath = Math.sin(this.elapsed * 1.15) * 0.008;
+      targetPelvisY = 0.185;
+      targetPelvisPitch = 1.48;
+      targetSpinePitch = -0.28 + slowBreath;
+      targetSpineYaw = 0.12;
+      targetHeadPitch = -1.16;
+      targetHeadYaw = -0.10;
+      legSwingL = 0.04;
+      legSwingR = -0.04;
+      hipRollL = 0.22;
+      hipRollR = -0.22;
+      kneeBendL = 0.08;
+      kneeBendR = 0.08;
+      anklePitchL = 0.55;
+      anklePitchR = 0.55;
+      armPitchL = -1.78;
+      armYawL = -0.34;
+      elbowBendL = -1.12;
+      armPitchR = -1.82;
+      armYawR = 0.14;
+      elbowBendR = -1.04;
     } else if (isProne) {
       targetPelvisY = 0.2;
       targetPelvisPitch = 1.46;
@@ -1841,6 +1921,8 @@ export class CamJonesCharacter {
       targetHeadPitch = -1.05;
       legSwingL = 0.05;
       legSwingR = -0.05;
+      hipRollL = 0.12;
+      hipRollR = -0.12;
       kneeBendL = 0.12;
       kneeBendR = 0.12;
       anklePitchL = 0.42;
@@ -1849,6 +1931,26 @@ export class CamJonesCharacter {
       armPitchR = -1.65;
       elbowBendL = -1.05;
       elbowBendR = -1.1;
+    } else if (isSniperKneel) {
+      // Sniper Study: Supported Kneeling Marksman Stance (left elbow braced over raised left knee)
+      const slowBreath = Math.sin(this.elapsed * 1.25) * 0.006;
+      targetPelvisY = 0.58;
+      targetSpinePitch = 0.16 + slowBreath;
+      targetSpineYaw = 0.24;
+      targetHeadPitch = -0.04;
+      targetHeadYaw = -0.20;
+      legSwingL = -1.08;
+      kneeBendL = 1.18;
+      anklePitchL = -0.10;
+      legSwingR = 0.38;
+      kneeBendR = 1.50;
+      anklePitchR = 0.50;
+      armPitchL = -1.06;
+      armYawL = -0.34;
+      elbowBendL = -1.02;
+      armPitchR = -1.08;
+      armYawR = 0.08;
+      elbowBendR = -0.68;
     } else if (isKneel) {
       targetPelvisY = 0.62;
       targetSpinePitch = 0.08;
@@ -1866,7 +1968,7 @@ export class CamJonesCharacter {
       targetPelvisY = 0.68;
       targetSpinePitch = 0.22;
       if (speed > 0.2) {
-        this.gaitPhase += safeDt * speed * 2.1;
+        if (!hasManualScrub) this.gaitPhase += safeDt * speed * 2.1;
         legSwingL = -0.55 + Math.sin(this.gaitPhase) * 0.45;
         legSwingR = -0.55 - Math.sin(this.gaitPhase) * 0.45;
         anklePitchL = -Math.sin(this.gaitPhase) * 0.18;
@@ -1889,7 +1991,7 @@ export class CamJonesCharacter {
       armPitchR = -0.55;
     } else if (speed > 0.15) {
       const strideFreq = speed > 5.0 ? 2.15 : 2.35;
-      this.gaitPhase += safeDt * speed * strideFreq;
+      if (!hasManualScrub) this.gaitPhase += safeDt * speed * strideFreq;
       const amp = Math.min(0.84, 0.26 + speed * 0.086);
       const bob = Math.abs(Math.sin(this.gaitPhase)) * (speed > 5 ? 0.052 : 0.03);
       targetPelvisY = 0.95 + bob;
@@ -1897,12 +1999,10 @@ export class CamJonesCharacter {
       targetPelvisRoll = Math.sin(this.gaitPhase) * 0.032;
       targetSpinePitch = speed > 5.0 ? 0.21 : 0.08;
       targetSpineYaw = Math.sin(this.gaitPhase) * 0.105;
-      // Natural banking when strafing laterally
       targetSpineRoll = THREE.MathUtils.clamp(-input.strafeSpeed * 0.032, -0.14, 0.14);
 
       legSwingL = Math.sin(this.gaitPhase) * amp;
       legSwingR = -Math.sin(this.gaitPhase) * amp;
-      // Heel-strike & push-off knee/ankle coordination prevents stiff-foot sliding
       kneeBendL = Math.max(0.06, Math.cos(this.gaitPhase) * amp * 1.15);
       kneeBendR = Math.max(0.06, -Math.cos(this.gaitPhase) * amp * 1.15);
       anklePitchL = -legSwingL * 0.35 + (kneeBendL > 0.4 ? 0.22 : -0.06);
@@ -1916,8 +2016,20 @@ export class CamJonesCharacter {
         armYawR = 0.32;
         elbowBendR = -1.15;
       }
+    } else if (isSniperStand) {
+      // Sniper Study: Braced Standing Precision Marksman Stance (angled bladed hips, cheek weld)
+      const slowBreath = Math.sin(this.elapsed * 1.2) * 0.004;
+      targetPelvisY = CAM_ANATOMY.pelvisY - 0.015 + slowBreath;
+      targetPelvisYaw = -0.24;
+      targetSpinePitch = 0.04;
+      targetSpineYaw = 0.34;
+      targetHeadPitch = 0.04;
+      targetHeadYaw = -0.22;
+      legSwingL = -0.10;
+      legSwingR = 0.12;
+      kneeBendL = 0.12;
+      kneeBendR = 0.10;
     } else {
-      // Natural breathing + subtle weight shift between hips
       targetPelvisY = CAM_ANATOMY.pelvisY + breathe * 0.005;
       targetPelvisRoll = weightShift * 0.65;
       targetSpineRoll = -weightShift * 0.55;
@@ -1925,62 +2037,128 @@ export class CamJonesCharacter {
       targetHeadYaw = Math.sin(this.elapsed * 0.42) * 0.055;
     }
 
-    // Subtle upper-body lead during camera yaw turning
     if (input.turnRate) {
       targetHeadYaw += THREE.MathUtils.clamp(input.turnRate * 0.09, -0.22, 0.22);
       targetSpineYaw += THREE.MathUtils.clamp(input.turnRate * 0.04, -0.12, 0.12);
     }
 
-    // Weapon handling / Aim / Reload / Equip choreography
+    // Weapon-specific handling / Aim / Reload / Post-shot bolt-cycle choreography
     if (isReloading) {
       targetSpineYaw += 0.18;
       targetHeadPitch += 0.14 * reloadTilt;
       targetHeadYaw -= 0.12 * reloadTilt;
-      // Right hand tilts carbine slightly inward/upward to present magazine well cleanly
-      armPitchR = -1.04 - reloadTilt * 0.12;
-      armYawR = 0.22 + reloadTilt * 0.14;
-      elbowBendR = -1.02;
-      wristRollR = reloadTilt * 0.36;
 
-      // Left hand choreographs reach to magazine well -> lower pouch -> reinsert -> action cycle
-      if (reloadProgress < 0.36) {
-        // Reaching to magazine well & detaching magazine
-        armPitchL = -1.02;
-        armYawL = -0.48;
-        elbowBendL = -1.12;
-      } else if (reloadProgress < 0.58) {
-        // Reaching down to chest carrier magazine pouch
-        armPitchL = -0.52;
-        armYawL = -0.35;
-        elbowBendL = -1.36;
-      } else if (reloadProgress < 0.76) {
-        // Raising fresh magazine into magwell
-        armPitchL = -1.06;
-        armYawL = -0.50;
-        elbowBendL = -1.10;
+      if (reloadStyle === 'handgun') {
+        // Compact high-workspace handgun reload
+        armPitchR = -1.20 - reloadTilt * 0.10;
+        armYawR = 0.28;
+        elbowBendR = -1.18;
+        wristRollR = reloadTilt * 0.42;
+        if (reloadProgress < 0.34) {
+          armPitchL = -1.12; armYawL = -0.42; elbowBendL = -1.24;
+        } else if (reloadProgress < 0.58) {
+          armPitchL = -0.45; armYawL = -0.22; elbowBendL = -1.42;
+        } else if (reloadProgress < 0.78) {
+          armPitchL = -1.16; armYawL = -0.44; elbowBendL = -1.22;
+        } else {
+          armPitchL = -1.28; armYawL = -0.36; elbowBendL = -1.10;
+        }
+      } else if (reloadStyle === 'shotgun_pump' || reloadStyle === 'shotgun_auto') {
+        // Under-receiver tubular shell-feed cadence + final forend pump / bolt sweep
+        const shellWave = Math.sin(reloadProgress * Math.PI * 6);
+        armPitchR = -0.96 - reloadTilt * 0.14;
+        armYawR = 0.18 + reloadTilt * 0.18;
+        elbowBendR = -0.96;
+        wristRollR = reloadTilt * 0.48;
+        if (reloadProgress < 0.76) {
+          armPitchL = -0.82 - Math.abs(shellWave) * 0.24;
+          armYawL = -0.44;
+          elbowBendL = -1.16 - shellWave * 0.18;
+        } else {
+          armPitchL = -1.14 + Math.sin(((reloadProgress - 0.76) / 0.24) * Math.PI) * 0.22;
+          armYawL = -0.46;
+          elbowBendL = -0.94;
+        }
+      } else if (reloadStyle === 'precision_bolt') {
+        // Precision chassis reload with deliberate right-hand bolt confirmation
+        armPitchR = -0.98 - reloadTilt * 0.12;
+        armYawR = 0.18 + reloadTilt * 0.12;
+        elbowBendR = -0.98;
+        wristRollR = reloadTilt * 0.28;
+        if (reloadProgress < 0.34) {
+          armPitchL = -0.98; armYawL = -0.48; elbowBendL = -1.10;
+        } else if (reloadProgress < 0.58) {
+          armPitchL = -0.48; armYawL = -0.32; elbowBendL = -1.36;
+        } else if (reloadProgress < 0.76) {
+          armPitchL = -1.04; armYawL = -0.50; elbowBendL = -1.08;
+        } else {
+          // Right hand cycles bolt rearward while left steadies forend
+          const bWave = Math.sin(((reloadProgress - 0.76) / 0.24) * Math.PI);
+          armPitchR = -1.16 + bWave * 0.22;
+          armYawR = 0.04;
+          elbowBendR = -1.18 - bWave * 0.24;
+          armPitchL = -1.16; armYawL = -0.46; elbowBendL = -0.92;
+        }
       } else {
-        // Reaching to receiver/charging handle for action confirmation
-        armPitchL = -1.18;
-        armYawL = -0.42;
-        elbowBendL = -0.96;
+        // Rifle / SMG / DMR tactical box-magazine swap
+        armPitchR = -1.04 - reloadTilt * 0.12;
+        armYawR = 0.22 + reloadTilt * 0.14;
+        elbowBendR = -1.02;
+        wristRollR = reloadTilt * 0.36;
+        if (reloadProgress < 0.36) {
+          armPitchL = -1.02; armYawL = -0.48; elbowBendL = -1.12;
+        } else if (reloadProgress < 0.58) {
+          armPitchL = -0.52; armYawL = -0.35; elbowBendL = -1.36;
+        } else if (reloadProgress < 0.76) {
+          armPitchL = -1.06; armYawL = -0.50; elbowBendL = -1.10;
+        } else {
+          armPitchL = -1.18; armYawL = -0.42; elbowBendL = -0.96;
+        }
       }
     } else if (isAim) {
-      targetSpineYaw = 0.22;
-      targetHeadYaw = -0.16;
-      armPitchR = -1.32 - input.recoilKick * 0.28;
-      armYawR = 0.08;
-      elbowBendR = -0.68;
-      armPitchL = -1.24 - input.recoilKick * 0.24;
-      armYawL = -0.46;
-      elbowBendL = -0.88;
+      if (!isSniperProne && !isSniperKneel) {
+        targetSpineYaw = isSniperStand ? 0.34 : 0.22;
+        targetHeadYaw = isSniperStand ? -0.22 : -0.16;
+        if (input.weaponCategory === 'handgun') {
+          // Extended two-handed isosceles handgun presentation
+          armPitchR = -1.42 - input.recoilKick * 0.24;
+          armYawR = 0.16;
+          elbowBendR = -0.28;
+          armPitchL = -1.42 - input.recoilKick * 0.24;
+          armYawL = -0.26;
+          elbowBendL = -0.30;
+        } else {
+          armPitchR = -1.32 - input.recoilKick * 0.28;
+          armYawR = 0.08;
+          elbowBendR = -0.68;
+          armPitchL = -1.24 - input.recoilKick * 0.24;
+          armYawL = -0.46;
+          elbowBendL = -0.88;
+        }
+      }
+      // Post-shot bolt-action right-hand cycle in 3P for M40A5
+      if (reloadStyle === 'precision_bolt' && boltCycle01 > 0.05) {
+        armPitchR += boltCycle01 * 0.22;
+        elbowBendR -= boltCycle01 * 0.34;
+        wristRollR += boltCycle01 * 0.32;
+      }
     } else if (isWeaponReady) {
       targetSpineYaw = 0.14;
-      armPitchR = -0.86 - input.recoilKick * 0.18;
-      armYawR = 0.14;
-      elbowBendR = -0.92;
-      armPitchL = -0.82 - input.recoilKick * 0.15;
-      armYawL = -0.46;
-      elbowBendL = -0.98;
+      if (input.weaponCategory === 'handgun') {
+        armPitchR = -0.95 - input.recoilKick * 0.16;
+        armYawR = 0.18;
+        elbowBendR = -0.66;
+        armPitchL = -0.95 - input.recoilKick * 0.14;
+        armYawL = -0.32;
+        elbowBendL = -0.68;
+      } else {
+        armPitchR = -0.86 - input.recoilKick * 0.18;
+        armYawR = 0.14;
+        elbowBendR = -0.92;
+        armPitchL = -0.82 - input.recoilKick * 0.15;
+        armYawL = -0.46;
+        elbowBendL = -0.98;
+      }
     } else if (isInteract) {
       armPitchL = -1.15;
       armYawL = 0.18;
@@ -1992,49 +2170,58 @@ export class CamJonesCharacter {
       elbowBendL = -1.35;
     }
 
-    // Lower arms cleanly during weapon equip draw
     if (equipOffset > 0.01) {
       armPitchR += equipOffset * 0.65;
       armPitchL += equipOffset * 0.45;
     }
 
-    const k = 12;
-    this.posePelvisY = THREE.MathUtils.damp(this.posePelvisY, targetPelvisY, k, safeDt);
-    this.posePelvisPitch = THREE.MathUtils.damp(this.posePelvisPitch, targetPelvisPitch, k, safeDt);
-    this.poseSpinePitch = THREE.MathUtils.damp(this.poseSpinePitch, targetSpinePitch, k, safeDt);
-    this.poseSpineYaw = THREE.MathUtils.damp(this.poseSpineYaw, targetSpineYaw, k, safeDt);
-    this.poseHeadPitch = THREE.MathUtils.damp(this.poseHeadPitch, targetHeadPitch, k, safeDt);
-    this.poseHeadYaw = THREE.MathUtils.damp(this.poseHeadYaw, targetHeadYaw, k, safeDt);
+    const k = hasManualScrub ? 80 : 12;
+    const dampDt = hasManualScrub ? 0.05 : (safeDt || 0.016);
+    this.posePelvisY = THREE.MathUtils.damp(this.posePelvisY, targetPelvisY, k, dampDt);
+    this.posePelvisPitch = THREE.MathUtils.damp(this.posePelvisPitch, targetPelvisPitch, k, dampDt);
+    this.poseSpinePitch = THREE.MathUtils.damp(this.poseSpinePitch, targetSpinePitch, k, dampDt);
+    this.poseSpineYaw = THREE.MathUtils.damp(this.poseSpineYaw, targetSpineYaw, k, dampDt);
+    this.poseHeadPitch = THREE.MathUtils.damp(this.poseHeadPitch, targetHeadPitch, k, dampDt);
+    this.poseHeadYaw = THREE.MathUtils.damp(this.poseHeadYaw, targetHeadYaw, k, dampDt);
 
     this.pelvis.position.y = this.posePelvisY;
     this.pelvis.rotation.x = this.posePelvisPitch;
-    this.pelvis.rotation.y = THREE.MathUtils.damp(this.pelvis.rotation.y, targetPelvisYaw, k, safeDt);
-    this.pelvis.rotation.z = THREE.MathUtils.damp(this.pelvis.rotation.z, targetPelvisRoll, k, safeDt);
+    this.pelvis.rotation.y = THREE.MathUtils.damp(this.pelvis.rotation.y, targetPelvisYaw, k, dampDt);
+    this.pelvis.rotation.z = THREE.MathUtils.damp(this.pelvis.rotation.z, targetPelvisRoll, k, dampDt);
 
     this.spine.rotation.x = this.poseSpinePitch;
     this.spine.rotation.y = this.poseSpineYaw;
-    this.spine.rotation.z = THREE.MathUtils.damp(this.spine.rotation.z, targetSpineRoll, k, safeDt);
+    this.spine.rotation.z = THREE.MathUtils.damp(this.spine.rotation.z, targetSpineRoll, k, dampDt);
 
-    // Subtle chest ribcage breathing expansion on real Chest bone (no distortion of child gear)
     this.chest.rotation.x = breathe * 0.015 - input.recoilKick * 0.06;
     this.head.rotation.x = this.poseHeadPitch;
     this.head.rotation.y = this.poseHeadYaw;
 
-    this.hipL.rotation.x = THREE.MathUtils.damp(this.hipL.rotation.x, legSwingL, k, safeDt);
-    this.hipR.rotation.x = THREE.MathUtils.damp(this.hipR.rotation.x, legSwingR, k, safeDt);
-    this.kneeL.rotation.x = THREE.MathUtils.damp(this.kneeL.rotation.x, kneeBendL, k, safeDt);
-    this.kneeR.rotation.x = THREE.MathUtils.damp(this.kneeR.rotation.x, kneeBendR, k, safeDt);
-    this.ankleL.rotation.x = THREE.MathUtils.damp(this.ankleL.rotation.x, anklePitchL, k, safeDt);
-    this.ankleR.rotation.x = THREE.MathUtils.damp(this.ankleR.rotation.x, anklePitchR, k, safeDt);
+    this.hipL.rotation.x = THREE.MathUtils.damp(this.hipL.rotation.x, legSwingL, k, dampDt);
+    this.hipR.rotation.x = THREE.MathUtils.damp(this.hipR.rotation.x, legSwingR, k, dampDt);
+    this.hipL.rotation.z = THREE.MathUtils.damp(this.hipL.rotation.z, hipRollL, k, dampDt);
+    this.hipR.rotation.z = THREE.MathUtils.damp(this.hipR.rotation.z, hipRollR, k, dampDt);
+    this.kneeL.rotation.x = THREE.MathUtils.damp(this.kneeL.rotation.x, kneeBendL, k, dampDt);
+    this.kneeR.rotation.x = THREE.MathUtils.damp(this.kneeR.rotation.x, kneeBendR, k, dampDt);
+    this.ankleL.rotation.x = THREE.MathUtils.damp(this.ankleL.rotation.x, anklePitchL, k, dampDt);
+    this.ankleR.rotation.x = THREE.MathUtils.damp(this.ankleR.rotation.x, anklePitchR, k, dampDt);
 
-    this.shoulderR.rotation.x = THREE.MathUtils.damp(this.shoulderR.rotation.x, armPitchR, k, safeDt);
-    this.shoulderR.rotation.y = THREE.MathUtils.damp(this.shoulderR.rotation.y, armYawR, k, safeDt);
-    this.elbowR.rotation.x = THREE.MathUtils.damp(this.elbowR.rotation.x, elbowBendR, k, safeDt);
-    this.wristR.rotation.z = THREE.MathUtils.damp(this.wristR.rotation.z, wristRollR, k, safeDt);
+    this.shoulderR.rotation.x = THREE.MathUtils.damp(this.shoulderR.rotation.x, armPitchR, k, dampDt);
+    this.shoulderR.rotation.y = THREE.MathUtils.damp(this.shoulderR.rotation.y, armYawR, k, dampDt);
+    this.elbowR.rotation.x = THREE.MathUtils.damp(this.elbowR.rotation.x, elbowBendR, k, dampDt);
+    this.wristR.rotation.z = THREE.MathUtils.damp(this.wristR.rotation.z, wristRollR, k, dampDt);
 
-    this.shoulderL.rotation.x = THREE.MathUtils.damp(this.shoulderL.rotation.x, armPitchL, k, safeDt);
-    this.shoulderL.rotation.y = THREE.MathUtils.damp(this.shoulderL.rotation.y, armYawL, k, safeDt);
-    this.elbowL.rotation.x = THREE.MathUtils.damp(this.elbowL.rotation.x, elbowBendL, k, safeDt);
+    this.shoulderL.rotation.x = THREE.MathUtils.damp(this.shoulderL.rotation.x, armPitchL, k, dampDt);
+    this.shoulderL.rotation.y = THREE.MathUtils.damp(this.shoulderL.rotation.y, armYawL, k, dampDt);
+    this.elbowL.rotation.x = THREE.MathUtils.damp(this.elbowL.rotation.x, elbowBendL, k, dampDt);
+
+    // Align 3P weaponMount so shouldered aim/sniper stances point level forward (+Z) instead of angling across the face
+    const targetMountRotX = isAim ? (isSniperProne ? 0.56 : 0.34) : 0;
+    const targetMountRotY = isAim ? -0.38 : 0;
+    const targetMountPosY = isAim ? -0.042 : -0.052;
+    this.weaponMount.rotation.x = THREE.MathUtils.damp(this.weaponMount.rotation.x, targetMountRotX, k, dampDt);
+    this.weaponMount.rotation.y = THREE.MathUtils.damp(this.weaponMount.rotation.y, targetMountRotY, k, dampDt);
+    this.weaponMount.position.y = THREE.MathUtils.damp(this.weaponMount.position.y, targetMountPosY, k, dampDt);
 
     // --- 2-BONE ANALYTICAL LEFT-ARM IK ONTO WEAPON FOREGRIP/HANDGUARD ---
     // Active whenever Cam is gripping a weapon (and smoothly releases during reload/swim/interact/weather)

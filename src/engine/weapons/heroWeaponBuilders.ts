@@ -195,15 +195,23 @@ export function buildHeroExteriorWeapon(
 
   const opticGlassMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x1b4f6e,
+      color: 0x3b86aa,
       emissive: 0x0a2536,
-      emissiveIntensity: 0.45,
-      metalness: 0.15,
-      roughness: 0.05,
+      emissiveIntensity: 0.22,
+      metalness: 0.08,
+      roughness: 0.04,
       clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.26,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     })
   );
 
+  const sightDotMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xeaf7e6 }));
+  const brassBeadMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xd4a84c, metalness: 0.85, roughness: 0.28 })
+  );
   const redDotMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xff3b28 }));
 
   const parts: BuiltWeaponRig['parts'] = {};
@@ -385,12 +393,23 @@ export function buildHeroExteriorWeapon(
       }
     }
 
-    // Iron sights on slide
+    // Iron sights on slide with contrast 3-dot night sight inserts
     const frontSight = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.004, 0.007, 0.009)), steelMat);
     frontSight.position.set(0, topRailY + 0.003, slideFrontZ - 0.014);
-    const rearSight = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.017, 0.007, 0.011)), steelMat);
-    rearSight.position.set(0, topRailY + 0.003, slideRearZ + 0.018);
-    boltGroup.add(frontSight, rearSight);
+    const frontDot = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.0014, 8)), sightDotMat);
+    frontDot.position.set(0, topRailY + 0.0038, slideFrontZ - 0.0188);
+    frontDot.rotation.y = Math.PI;
+    const rearSightL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.0052, 0.007, 0.011)), steelMat);
+    rearSightL.position.set(-0.0056, topRailY + 0.003, slideRearZ + 0.018);
+    const rearSightR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.0052, 0.007, 0.011)), steelMat);
+    rearSightR.position.set(0.0056, topRailY + 0.003, slideRearZ + 0.018);
+    const rearDotL = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.0012, 8)), sightDotMat);
+    rearDotL.position.set(-0.0056, topRailY + 0.0035, slideRearZ + 0.0122);
+    rearDotL.rotation.y = Math.PI;
+    const rearDotR = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.0012, 8)), sightDotMat);
+    rearDotR.position.set(0.0056, topRailY + 0.0035, slideRearZ + 0.0122);
+    rearDotR.rotation.y = Math.PI;
+    boltGroup.add(frontSight, frontDot, rearSightL, rearSightR, rearDotL, rearDotR);
 
     // 3. Stepped Lathe Pistol Barrel (extended if threaded)
     const isThreaded = barrelAtt?.visualStyle === 'threaded';
@@ -573,7 +592,12 @@ export function buildHeroExteriorWeapon(
       // Elevated 90° AK-12 gas block + hooded front sight post
       const gasBlock = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.024, 0.056, 0.044)), steelMat);
       gasBlock.position.set(0, boreY + 0.024, hgEndZ + 0.042);
-      receiverGroup.add(gasBlock);
+      const akHood = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.0095, 0.0022, 6, 14, Math.PI * 1.15)), steelMat);
+      akHood.position.set(0, boreY + 0.052, hgEndZ + 0.046);
+      akHood.rotation.z = -0.22;
+      const akPost = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.0014, 0.0014, 0.012, 6)), steelMat);
+      akPost.position.set(0, boreY + 0.049, hgEndZ + 0.046);
+      receiverGroup.add(gasBlock, akHood, akPost);
     } else if (def.id === 'fn_scar_h') {
       // FN SCAR-H Monolithic Extruded Aluminum Upper Chassis + Polymer Lower
       const upperSh = new THREE.Shape();
@@ -630,16 +654,28 @@ export function buildHeroExteriorWeapon(
         receiverGroup.add(tangSafety);
       }
 
-      // Full-length tubular magazine beneath barrel + barrel clamp
+      // Full-length tubular magazine beneath barrel + barrel clamp + knurled mag cap & brass bead
       const tubeLen = barrelEndZ - recFrontZ - 0.035;
       const magTube = new THREE.Mesh(
         trackGeo(new THREE.CylinderGeometry(0.0125, 0.0125, tubeLen, 14)).rotateX(Math.PI / 2),
         steelMat
       );
       magTube.position.set(0, boreY - 0.027, recFrontZ + tubeLen * 0.5);
+      const magCap = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.0142, 0.0135, 0.022, 14)).rotateX(Math.PI / 2),
+        darkRecessMat
+      );
+      magCap.position.set(0, boreY - 0.027, recFrontZ + tubeLen + 0.008);
       const clamp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.028, 0.048, 0.018)), steelMat);
       clamp.position.set(0, boreY - 0.013, recFrontZ + tubeLen - 0.02);
-      magGroup.add(magTube, clamp);
+      magGroup.add(magTube, magCap, clamp);
+      if (def.id === 'mossberg_500') {
+        const beadPedestal = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.0032, 0.004, 0.006, 8)), steelMat);
+        beadPedestal.position.set(0, boreY + 0.013, barrelEndZ - 0.022);
+        const brassBead = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.0026, 8, 8)), brassBeadMat);
+        brassBead.position.set(0, boreY + 0.017, barrelEndZ - 0.022);
+        barrelGroup.add(beadPedestal, brassBead);
+      }
     } else if (def.id === 'm40a5') {
       // USMC M40A5: Contoured McMillan A4 Fiberglass Chassis + Cylindrical Rem700 Action + Tactical Bolt Handle!
       const chassisShape = new THREE.Shape();
@@ -1037,47 +1073,97 @@ export function buildHeroExteriorWeapon(
     buttPad.position.set(0, boreY - 0.036, buttZ - 0.004);
     stockGroup.add(buttPad);
 
+    // Restrained exterior receiver fasteners & QD sling socket
+    for (const pinZ of [recRearZ + 0.022, recFrontZ - 0.028]) {
+      const pin = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.0032, 0.0032, recW + 0.004, 8)).rotateZ(Math.PI / 2),
+        steelMat
+      );
+      pin.position.set(0, 0.018, pinZ);
+      receiverGroup.add(pin);
+    }
+    const qdSocket = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.0065, 0.0018, 6, 12)).rotateY(Math.PI / 2),
+      steelMat
+    );
+    qdSocket.position.set(recW * 0.5 + 0.003, boreY - 0.012, recRearZ + 0.015);
+    stockGroup.add(qdSocket);
+
     // -----------------------------------------------------------------------
     // 7. OPTICS & UNDERBARREL ACCESSORIES
     // -----------------------------------------------------------------------
     const opStyle = opticAtt?.visualStyle ?? 'irons';
     const mountY = topRailY + 0.006;
+    const openTubeMat = trackMat(receiverMat.clone());
+    openTubeMat.side = THREE.DoubleSide;
+
     if (opStyle === 'tube_red_dot' || opStyle === 'micro_dot') {
       const optZ = 0.02;
       const riser = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.028, 0.020, 0.056)), steelMat);
       riser.position.set(0, mountY + 0.01, optZ);
-      const tube = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.088, 16)).rotateX(Math.PI / 2), receiverMat);
+      // Open-ended optical housing so 1P ADS views cleanly through translucent lens
+      const tube = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.088, 16, 1, true)).rotateX(Math.PI / 2),
+        openTubeMat
+      );
       tube.position.set(0, mountY + 0.032, optZ);
-      const lens = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.015, 14)), opticGlassMat);
-      lens.position.set(0, mountY + 0.032, optZ + 0.0445);
-      const dot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.002, 6, 6)), redDotMat);
+      const frontRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.0172, 0.0024, 6, 16)), steelMat);
+      frontRing.position.set(0, mountY + 0.032, optZ + 0.044);
+      const rearRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.0172, 0.0024, 6, 16)), steelMat);
+      rearRing.position.set(0, mountY + 0.032, optZ - 0.044);
+      const lens = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.0155, 14)), opticGlassMat);
+      lens.position.set(0, mountY + 0.032, optZ + 0.042);
+      const dot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.0018, 6, 6)), redDotMat);
       dot.position.set(0, mountY + 0.032, optZ);
-      opticGroup.add(riser, tube, lens, dot);
+      opticGroup.add(riser, tube, frontRing, rearRing, lens, dot);
     } else if (opStyle === 'holo') {
       const optZ = 0.024;
       const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.036, 0.016, 0.082)), steelMat);
       base.position.set(0, mountY + 0.008, optZ);
-      const hood = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.042, 0.036, 0.052)), receiverMat);
-      hood.position.set(0, mountY + 0.032, optZ - 0.008);
-      const pane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.030, 0.024)), opticGlassMat);
-      pane.position.set(0, mountY + 0.032, optZ + 0.019);
-      opticGroup.add(base, hood, pane);
+      // Hollow open-window holographic hood (left wall, right wall, top bridge)
+      const wallL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.0045, 0.034, 0.050)), receiverMat);
+      wallL.position.set(0.0185, mountY + 0.032, optZ - 0.006);
+      const wallR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.0045, 0.034, 0.050)), receiverMat);
+      wallR.position.set(-0.0185, mountY + 0.032, optZ - 0.006);
+      const topBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.0415, 0.0045, 0.050)), receiverMat);
+      topBar.position.set(0, mountY + 0.049, optZ - 0.006);
+      const pane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.030, 0.025)), opticGlassMat);
+      pane.position.set(0, mountY + 0.031, optZ + 0.012);
+      const reticleRing = new THREE.Mesh(trackGeo(new THREE.RingGeometry(0.0042, 0.005, 16)), redDotMat);
+      reticleRing.position.set(0, mountY + 0.031, optZ + 0.011);
+      reticleRing.rotation.y = Math.PI;
+      const dot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.0012, 6, 6)), redDotMat);
+      dot.position.set(0, mountY + 0.031, optZ + 0.011);
+      opticGroup.add(base, wallL, wallR, topBar, pane, reticleRing, dot);
     } else if (opStyle !== 'irons') {
       // Tactical Prism / LPVO / Long-Range Precision Scope (M110 / M40A5)
       const isLong = opStyle === 'sniper_scope' || opStyle === 'lpvo';
       const scLen = opStyle === 'sniper_scope' ? 0.345 : isLong ? 0.255 : 0.155;
       const objR = opStyle === 'sniper_scope' ? 0.027 : 0.021;
       const optZ = 0.025;
-      const tube = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.016, 0.016, scLen, 16)).rotateX(Math.PI / 2), receiverMat);
+      const tube = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.016, 0.016, scLen, 16, 1, true)).rotateX(Math.PI / 2),
+        openTubeMat
+      );
       tube.position.set(0, mountY + 0.038, optZ);
-      const bell = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(objR, 0.0165, 0.072, 18)).rotateX(Math.PI / 2), receiverMat);
+      const bell = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(objR, 0.0165, 0.072, 18, 1, true)).rotateX(Math.PI / 2),
+        openTubeMat
+      );
       bell.position.set(0, mountY + 0.038, optZ + scLen * 0.44);
-      const eyeBell = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.0165, 0.021, 0.052, 16)).rotateX(Math.PI / 2), receiverMat);
+      const eyeBell = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.0165, 0.021, 0.052, 16, 1, true)).rotateX(Math.PI / 2),
+        openTubeMat
+      );
       eyeBell.position.set(0, mountY + 0.038, optZ - scLen * 0.44);
       const elev = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.01, 0.01, 0.022, 12)), steelMat);
       elev.position.set(0, mountY + 0.058, optZ);
+      const wind = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.009, 0.009, 0.018, 12)).rotateZ(Math.PI / 2), steelMat);
+      wind.position.set(-0.021, mountY + 0.038, optZ);
       const lens = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(objR * 0.88, 16)), opticGlassMat);
-      lens.position.set(0, mountY + 0.038, optZ + scLen * 0.56);
+      lens.position.set(0, mountY + 0.038, optZ + scLen * 0.54);
+      const eyeLens = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.019, 16)), opticGlassMat);
+      eyeLens.position.set(0, mountY + 0.038, optZ - scLen * 0.50);
       for (const rz of [-0.042, 0.042]) {
         const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.0185, 0.0045, 8, 16)), steelMat);
         ring.position.set(0, mountY + 0.038, optZ + rz);
@@ -1085,7 +1171,7 @@ export function buildHeroExteriorWeapon(
         leg.position.set(0, mountY + 0.018, optZ + rz);
         opticGroup.add(ring, leg);
       }
-      opticGroup.add(tube, bell, eyeBell, elev, lens);
+      opticGroup.add(tube, bell, eyeBell, elev, wind, lens, eyeLens);
     }
 
     const ubStyle = ubAtt?.visualStyle ?? 'none';

@@ -24,6 +24,9 @@ export type CharacterAnimPreset =
   | 'weapon_ready'
   | 'weapon_aim'
   | 'reload'
+  | 'sniper_stand'
+  | 'sniper_kneel'
+  | 'sniper_prone'
   | 'weather_react';
 
 export type FireMode = 'semi' | 'burst' | 'auto' | 'pump' | 'bolt';

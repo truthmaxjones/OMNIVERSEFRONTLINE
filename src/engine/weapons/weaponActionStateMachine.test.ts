@@ -105,4 +105,37 @@ describe('WeaponActionStateMachine', () => {
     assert.equal(sm.getState(), 'aim');
     assert.equal(sm.getVisualPose().boltCycle01, 0);
   });
+
+  it('produces distinct reload styles per weapon family and keeps tubular shotgun magDrop01 at 0', () => {
+    const sm = new WeaponActionStateMachine();
+
+    // Mossberg 500 pump shotgun: tubular under-receiver shell cadence, never detaches box mag
+    sm.equipWeapon('mossberg_500', 'shotgun', true);
+    sm.startReload(false, () => ({ ammoAfter: 8, reserveAfter: 24 }));
+    let maxShotgunMagDrop = 0;
+    let maxShotgunPumpCycle = 0;
+    let styleSeen = '';
+    for (let i = 0; i < 50; i++) {
+      const pose = sm.update(0.05);
+      styleSeen = pose.reloadStyle;
+      maxShotgunMagDrop = Math.max(maxShotgunMagDrop, pose.magDrop01);
+      maxShotgunPumpCycle = Math.max(maxShotgunPumpCycle, pose.boltCycle01);
+    }
+    assert.equal(styleSeen, 'shotgun_pump');
+    assert.equal(maxShotgunMagDrop, 0, 'Tubular pump shotgun must never detach a box magazine');
+    assert.ok(maxShotgunPumpCycle > 0.5, 'Pump shotgun reload should conclude with a pump cycle');
+
+    // M40A5 precision bolt rifle: distinct precision_bolt style with detachable AICS box mag & bolt confirm
+    sm.equipWeapon('m40a5', 'precision', true);
+    sm.startReload(false, () => ({ ammoAfter: 5, reserveAfter: 25 }));
+    let boltStyleSeen = '';
+    let maxBoltMagDrop = 0;
+    for (let i = 0; i < 55; i++) {
+      const pose = sm.update(0.05);
+      boltStyleSeen = pose.reloadStyle;
+      maxBoltMagDrop = Math.max(maxBoltMagDrop, pose.magDrop01);
+    }
+    assert.equal(boltStyleSeen, 'precision_bolt');
+    assert.ok(maxBoltMagDrop > 0.9, 'M40A5 detachable box magazine should drop during mag_detach');
+  });
 });
