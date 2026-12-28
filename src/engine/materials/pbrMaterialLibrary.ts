@@ -25,6 +25,8 @@ function createProceduralTextureSet(
   maxAniso: number,
   size = 256
 ): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
+  const linearScale = size / 256;
+  const densityScale = linearScale * linearScale;
   const colorCanvas = document.createElement('canvas');
   colorCanvas.width = size;
   colorCanvas.height = size;
@@ -68,8 +70,8 @@ function createProceduralTextureSet(
   rctx.fillRect(0, 0, size, size);
 
   if (type === 'brick') {
-    const rows = 8;
-    const cols = 4;
+    const rows = Math.max(8, Math.round(8 * linearScale));
+    const cols = Math.max(4, Math.round(4 * linearScale));
     const bh = size / rows;
     const bw = size / cols;
     ctx.fillStyle = '#a49b8c'; // mortar
@@ -99,7 +101,7 @@ function createProceduralTextureSet(
   } else if (type === 'wood') {
     rctx.fillStyle = '#c8c8c8';
     rctx.fillRect(0, 0, size, size);
-    for (let i = 0; i < 84; i++) {
+    for (let i = 0; i < Math.round(84 * linearScale); i++) {
       const y = (i / 84) * size;
       ctx.fillStyle = i % 2 === 0 ? c1 : c2;
       ctx.globalAlpha = 0.25 + rand() * 0.28;
@@ -153,7 +155,7 @@ function createProceduralTextureSet(
       rctx.arc(px, py, pr, 0, Math.PI * 2);
       rctx.fill();
     }
-    for (let i = 0; i < 1100; i++) {
+    for (let i = 0; i < Math.round(1100 * densityScale); i++) {
       const x = rand() * size;
       const y = rand() * size;
       const r = 1 + rand() * 3.5;
@@ -189,7 +191,7 @@ function createProceduralTextureSet(
     rctx.fillStyle = '#929292';
     rctx.fillRect(0, 0, size, size);
     // Brushed steel horizontal grain + subtle oil-sheen variation
-    for (let i = 0; i < 220; i++) {
+    for (let i = 0; i < Math.round(220 * linearScale); i++) {
       const y = rand() * size;
       const lum = Math.floor(82 + rand() * 44);
       ctx.fillStyle = `rgba(${lum},${lum + 4},${lum + 8},0.35)`;
@@ -206,7 +208,7 @@ function createProceduralTextureSet(
     rctx.strokeStyle = '#606060';
     rctx.strokeRect(2, 2, size - 4, size - 4);
   } else if (type === 'asphalt' || type === 'gravel') {
-    const count = type === 'gravel' ? 1600 : 1400;
+    const count = Math.round((type === 'gravel' ? 1600 : 1400) * densityScale);
     if (type === 'asphalt') {
       // Subtle worn tire-track lanes slightly glossier & darker
       ctx.fillStyle = 'rgba(18,20,22,0.22)';
@@ -242,7 +244,7 @@ function createProceduralTextureSet(
       ctx.stroke();
     }
   } else if (type === 'grass') {
-    for (let i = 0; i < 1800; i++) {
+    for (let i = 0; i < Math.round(1800 * densityScale); i++) {
       const x = rand() * size;
       const y = rand() * size;
       const isDry = rand() < 0.14;
@@ -259,7 +261,7 @@ function createProceduralTextureSet(
       rctx.fillRect(x, y, 2, 4);
     }
   } else if (type === 'rock') {
-    for (let i = 0; i < 85; i++) {
+    for (let i = 0; i < Math.round(85 * densityScale); i++) {
       const x = rand() * size;
       const y = rand() * size;
       const w = 14 + rand() * 44;
@@ -287,7 +289,7 @@ function createProceduralTextureSet(
     }
   } else {
     // soil, mud, glass, water fine organic variation
-    for (let i = 0; i < 1050; i++) {
+    for (let i = 0; i < Math.round(1050 * densityScale); i++) {
       const x = rand() * size;
       const y = rand() * size;
       const s = 2 + rand() * 5;
