@@ -9,7 +9,7 @@ This document records the graphics improvements now in the runtime and defines a
 - Three.js WebGL renderer with sRGB output and ACES filmic tone mapping.
 - Separate PMREM reflection environments for outdoor gameplay and the indoor Character Workshop / Gunsmith Studio.
 - PBR materials built from base color, bump/normal-style detail, and roughness maps.
-- Adaptive procedural surface texture resolution: 512px on normal hardware, 256px on detected software rendering, capped by the device's maximum texture size.
+- Adaptive procedural surface texture resolution: 512px on capable hardware, 384px on constrained Android-class devices (using device class / reported memory where available), 256px on detected software rendering, capped by the device's maximum texture size. Anisotropic filtering is budgeted separately for each tier.
 - Procedural texture feature density scales with texture resolution so higher resolution does not simply enlarge the same sparse marks.
 - A terrain detail atlas samples the appropriate procedural surface set at each world-space texel. Existing vertex colors continue to provide broad biome tint and transition shading.
 - Weather wetness adjusts both roughness and base-material brightness for non-glass, non-water, non-drywall surfaces.
