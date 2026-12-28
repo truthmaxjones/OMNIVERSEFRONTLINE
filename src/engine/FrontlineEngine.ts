@@ -68,6 +68,47 @@ const _quat = new THREE.Quaternion();
 const _scale = new THREE.Vector3();
 const _col = new THREE.Color();
 
+function createOutdoorEnvironmentTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  sky.addColorStop(0, '#263e5c');
+  sky.addColorStop(0.34, '#6488a7');
+  sky.addColorStop(0.53, '#b7c9d3');
+  sky.addColorStop(0.64, '#82908a');
+  sky.addColorStop(1, '#303b35');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Broad, low-frequency cloud and atmospheric bands for outdoor reflections.
+  for (let i = 0; i < 34; i++) {
+    const x = (i / 34) * canvas.width;
+    const y = 145 + Math.sin(i * 1.73) * 38;
+    const radius = 75 + (i % 5) * 22;
+    const cloud = ctx.createRadialGradient(x, y, 4, x, y, radius);
+    cloud.addColorStop(0, 'rgba(226,235,239,0.12)');
+    cloud.addColorStop(1, 'rgba(226,235,239,0)');
+    ctx.fillStyle = cloud;
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+
+  const sun = ctx.createRadialGradient(760, 196, 4, 760, 196, 112);
+  sun.addColorStop(0, 'rgba(255,244,220,0.88)');
+  sun.addColorStop(0.12, 'rgba(255,231,190,0.38)');
+  sun.addColorStop(1, 'rgba(255,231,190,0)');
+  ctx.fillStyle = sun;
+  ctx.fillRect(640, 76, 240, 240);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 interface PooledParticle {
   active: boolean;
   pos: THREE.Vector3;
@@ -134,6 +175,8 @@ export class FrontlineEngine {
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
+  private readonly studioEnvironment: THREE.Texture;
+  private readonly outdoorEnvironment: THREE.Texture;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly matLib: PbrMaterialLibrary;
   private readonly world: ProvingGroundsWorld;
@@ -334,10 +377,16 @@ export class FrontlineEngine {
     this.renderer.setSize(w, h, false);
     this.applyResolutionScale();
 
-    // 3. Mandatory RoomEnvironment PMREM for PBR metallic & optical specular fidelity
+    // 3. Separate studio and outdoor reflection environments. The previous
+    // single RoomEnvironment made outdoor metals/glass reflect an indoor room.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.studioEnvironment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const outdoorSource = createOutdoorEnvironmentTexture();
+    this.outdoorEnvironment = pmrem.fromEquirectangular(outdoorSource).texture;
+    outdoorSource.dispose();
     pmrem.dispose();
+    this.scene.environment = this.outdoorEnvironment;
+    this.scene.environmentIntensity = 0.9;
 
     // 4. Warm/cool lighting rig
     this.hemiLight = new THREE.HemisphereLight(0x9bc4e8, 0x4f4534, 0.72);
@@ -346,7 +395,8 @@ export class FrontlineEngine {
     this.sunLight = new THREE.DirectionalLight(0xfff1d6, 1.75);
     this.sunLight.position.set(42, 68, 34);
     this.sunLight.castShadow = !this.isSoftwareGl && this.graphics.shadowQuality !== 'off';
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    const initialShadowSize = this.graphics.shadowQuality === 'high' ? 2048 : this.graphics.shadowQuality === 'medium' ? 1024 : 512;
+    this.sunLight.shadow.mapSize.set(initialShadowSize, initialShadowSize);
     this.sunLight.shadow.camera.near = 1;
     this.sunLight.shadow.camera.far = 160;
     const d = 52;
@@ -934,6 +984,8 @@ export class FrontlineEngine {
     }
 
     const inStudio = screen === 'character_workshop' || screen === 'gunsmith_studio';
+    this.scene.environment = inStudio ? this.studioEnvironment : this.outdoorEnvironment;
+    this.scene.environmentIntensity = inStudio ? 1.0 : 0.9;
     this.world.root.visible = !inStudio;
     this.studioStageGroup.visible = inStudio;
     this.fpRoot.visible = screen === 'playing' && this.perspective === 'first_person';
@@ -2391,6 +2443,8 @@ export class FrontlineEngine {
     this.camCharacter.dispose();
     this.world.dispose();
     this.matLib.dispose();
+    this.studioEnvironment.dispose();
+    this.outdoorEnvironment.dispose();
     this.renderer.dispose();
     if (dom.parentElement === this.container) {
       this.container.removeChild(dom);
