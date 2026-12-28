@@ -393,6 +393,7 @@ export class PbrMaterialLibrary {
   private specs = new Map<SurfaceMaterialType, MaterialSpec>();
   private textures: THREE.Texture[] = [];
   private textureSets = new Map<SurfaceMaterialType, { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture }>();
+  private weatherMaterials: Array<{ material: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial; baseRoughness: number; baseColor: THREE.Color }> = [];
   private barkMaterial: THREE.MeshStandardMaterial;
   private readonly textureSize: number;
 
@@ -605,6 +606,14 @@ export class PbrMaterialLibrary {
     return { map, bumpMap, roughnessMap };
   }
 
+  registerWeatherMaterial(
+    material: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial,
+    baseRoughness = material.roughness,
+    baseColor = material.color.clone()
+  ): void {
+    this.weatherMaterials.push({ material, baseRoughness, baseColor: baseColor.clone() });
+  }
+
   setWeatherWetness(wetness: number): void {
     const w = Math.max(0, Math.min(1, wetness));
     for (const spec of this.specs.values()) {
@@ -613,6 +622,10 @@ export class PbrMaterialLibrary {
       const targetRough = Math.max(0.14, spec.baseRoughness * (1 - w * 0.52));
       spec.material.roughness = targetRough;
       spec.material.color.copy(spec.baseColor).multiplyScalar(1 - w * 0.075);
+    }
+    for (const entry of this.weatherMaterials) {
+      entry.material.roughness = Math.max(0.14, entry.baseRoughness * (1 - w * 0.52));
+      entry.material.color.copy(entry.baseColor).multiplyScalar(1 - w * 0.075);
     }
   }
 
@@ -626,6 +639,7 @@ export class PbrMaterialLibrary {
     }
     this.specs.clear();
     this.textureSets.clear();
+    this.weatherMaterials = [];
     this.textures = [];
   }
 }
