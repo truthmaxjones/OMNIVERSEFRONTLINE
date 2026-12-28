@@ -342,14 +342,20 @@ export function buildProvingGroundsWorld(
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   terrainGeo.computeVertexNormals();
 
+  // Build a biome-aware terrain atlas: each terrain texel samples the
+  // appropriate soil/mud/grass/gravel/rock/asphalt/concrete detail maps.
+  // The authored vertex colors continue to provide broad biome transitions.
+  const terrainTextures = matLib.createTerrainTextureSet(terrainSize, surfaceTypeAt);
   const terrainMat = trackMat(
     new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: terrainTextures.map,
       vertexColors: true,
       roughness: 0.9,
       metalness: 0.02,
-      bumpMap: matLib.getSpec('grass').material.bumpMap,
+      bumpMap: terrainTextures.bumpMap,
       bumpScale: 0.055,
-      roughnessMap: matLib.getSpec('grass').material.roughnessMap,
+      roughnessMap: terrainTextures.roughnessMap,
     })
   );
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
