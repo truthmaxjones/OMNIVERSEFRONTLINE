@@ -9,6 +9,7 @@ export interface MaterialSpec {
   metalness: number;
   impactColor: number;
   material: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+  baseColor: THREE.Color;
 }
 
 function seededRand(seed: number): () => number {
@@ -21,9 +22,9 @@ function seededRand(seed: number): () => number {
 
 function createProceduralTextureSet(
   type: SurfaceMaterialType,
-  maxAniso: number
+  maxAniso: number,
+  size = 256
 ): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
-  const size = 256;
   const colorCanvas = document.createElement('canvas');
   colorCanvas.width = size;
   colorCanvas.height = size;
@@ -322,8 +323,7 @@ function createProceduralTextureSet(
   return { map, bumpMap, roughnessMap };
 }
 
-function createBarkMaterial(maxAniso: number, trackTex: (t: THREE.Texture) => void): THREE.MeshStandardMaterial {
-  const size = 256;
+function createBarkMaterial(maxAniso: number, trackTex: (t: THREE.Texture) => void, size = 256): THREE.MeshStandardMaterial {
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -390,11 +390,14 @@ function createBarkMaterial(maxAniso: number, trackTex: (t: THREE.Texture) => vo
 export class PbrMaterialLibrary {
   private specs = new Map<SurfaceMaterialType, MaterialSpec>();
   private textures: THREE.Texture[] = [];
+  private textureSets = new Map<SurfaceMaterialType, { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture }>();
   private barkMaterial: THREE.MeshStandardMaterial;
+  private readonly textureSize: number;
 
   constructor(renderer: THREE.WebGLRenderer, isSoftwareGl: boolean) {
-    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    this.barkMaterial = createBarkMaterial(maxAniso, (t) => this.textures.push(t));
+    this.textureSize = Math.max(128, Math.min(isSoftwareGl ? 256 : 512, renderer.capabilities.maxTextureSize));
+    const maxAniso = Math.min(isSoftwareGl ? 4 : 12, renderer.capabilities.getMaxAnisotropy());
+    this.barkMaterial = createBarkMaterial(maxAniso, (t) => this.textures.push(t), this.textureSize);
 
     const defs: Array<{
       type: SurfaceMaterialType;
@@ -422,7 +425,8 @@ export class PbrMaterialLibrary {
     ];
 
     for (const d of defs) {
-      const { map, bumpMap, roughnessMap } = createProceduralTextureSet(d.type, maxAniso);
+      const { map, bumpMap, roughnessMap } = createProceduralTextureSet(d.type, maxAniso, this.textureSize);
+      this.textureSets.set(d.type, { map, bumpMap, roughnessMap });
       map.repeat.set(d.repeat, d.repeat);
       bumpMap.repeat.set(d.repeat, d.repeat);
       roughnessMap.repeat.set(d.repeat, d.repeat);
@@ -471,6 +475,7 @@ export class PbrMaterialLibrary {
         metalness: d.metalness,
         impactColor: d.impactColor,
         material,
+        baseColor: material.color.clone(),
       });
     }
   }
@@ -491,6 +496,113 @@ export class PbrMaterialLibrary {
     return Array.from(this.specs.values());
   }
 
+
+  /**
+   * Builds a terrain atlas whose detail maps are selected from the actual
+   * surface biome at each world-space texel. Vertex colors retain broad biome tint.
+   */
+  createTerrainTextureSet(
+    worldSize: number,
+    surfaceAt: (x: number, z: number) => SurfaceMaterialType,
+    size = this.textureSize
+  ): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
+    type PixelSource = { data: Uint8ClampedArray; width: number; height: number; repeatX: number; repeatY: number };
+    const readSource = (texture: THREE.CanvasTexture): PixelSource => {
+      const image = texture.image as HTMLCanvasElement;
+      const context = image.getContext('2d');
+      if (!context) throw new Error('Terrain material source canvas is unavailable.');
+      return {
+        data: context.getImageData(0, 0, image.width, image.height).data,
+        width: image.width,
+        height: image.height,
+        repeatX: texture.repeat.x,
+        repeatY: texture.repeat.y,
+      };
+    };
+    const sources = new Map<SurfaceMaterialType, {
+      color: PixelSource; bump: PixelSource; roughness: PixelSource;
+    }>();
+    for (const [type, set] of this.textureSets) {
+      sources.set(type, {
+        color: readSource(set.map),
+        bump: readSource(set.bumpMap),
+        roughness: readSource(set.roughnessMap),
+      });
+    }
+
+    const colorCanvas = document.createElement('canvas');
+    const bumpCanvas = document.createElement('canvas');
+    const roughCanvas = document.createElement('canvas');
+    for (const canvas of [colorCanvas, bumpCanvas, roughCanvas]) {
+      canvas.width = size;
+      canvas.height = size;
+    }
+    const colorCtx = colorCanvas.getContext('2d')!;
+    const bumpCtx = bumpCanvas.getContext('2d')!;
+    const roughCtx = roughCanvas.getContext('2d')!;
+    const colorImage = colorCtx.createImageData(size, size);
+    const bumpImage = bumpCtx.createImageData(size, size);
+    const roughImage = roughCtx.createImageData(size, size);
+
+    const sample = (source: PixelSource, u: number, v: number): number[] => {
+      const ru = ((u * source.repeatX) % 1 + 1) % 1;
+      const rv = ((v * source.repeatY) % 1 + 1) % 1;
+      const px = Math.min(source.width - 1, Math.floor(ru * source.width));
+      const py = Math.min(source.height - 1, Math.floor((1 - rv) * source.height));
+      const index = (py * source.width + px) * 4;
+      return [source.data[index], source.data[index + 1], source.data[index + 2]];
+    };
+
+    for (let y = 0; y < size; y++) {
+      const v = 1 - y / Math.max(1, size - 1);
+      const worldZ = (v - 0.5) * worldSize;
+      for (let x = 0; x < size; x++) {
+        const u = x / Math.max(1, size - 1);
+        const worldX = (u - 0.5) * worldSize;
+        const type = surfaceAt(worldX, worldZ);
+        const source = sources.get(type) ?? sources.get('soil')!;
+        const albedo = sample(source.color, u, v);
+        const bump = sample(source.bump, u, v);
+        const rough = sample(source.roughness, u, v);
+        const i = (y * size + x) * 4;
+        // Grayscale albedo detail multiplies the existing biome vertex tint.
+        const luminance = (albedo[0] * 0.2126 + albedo[1] * 0.7152 + albedo[2] * 0.0722) / 255;
+        const detail = Math.max(0.72, Math.min(1.12, 0.78 + luminance * 0.32)) * 255;
+        colorImage.data[i] = detail;
+        colorImage.data[i + 1] = detail;
+        colorImage.data[i + 2] = detail;
+        colorImage.data[i + 3] = 255;
+        bumpImage.data[i] = bump[0];
+        bumpImage.data[i + 1] = bump[1];
+        bumpImage.data[i + 2] = bump[2];
+        bumpImage.data[i + 3] = 255;
+        roughImage.data[i] = rough[0];
+        roughImage.data[i + 1] = rough[1];
+        roughImage.data[i + 2] = rough[2];
+        roughImage.data[i + 3] = 255;
+      }
+    }
+
+    colorCtx.putImageData(colorImage, 0, 0);
+    bumpCtx.putImageData(bumpImage, 0, 0);
+    roughCtx.putImageData(roughImage, 0, 0);
+    const map = new THREE.CanvasTexture(colorCanvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+    bumpMap.colorSpace = THREE.NoColorSpace;
+    const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+    roughnessMap.colorSpace = THREE.NoColorSpace;
+    for (const texture of [map, bumpMap, roughnessMap]) {
+      texture.wrapS = THREE.ClampToEdgeWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+      texture.anisotropy = Math.min(12, this.textureSize >= 512 ? 12 : 4);
+      texture.generateMipmaps = true;
+      texture.needsUpdate = true;
+      this.textures.push(texture);
+    }
+    return { map, bumpMap, roughnessMap };
+  }
+
   setWeatherWetness(wetness: number): void {
     const w = Math.max(0, Math.min(1, wetness));
     for (const spec of this.specs.values()) {
@@ -498,6 +610,7 @@ export class PbrMaterialLibrary {
       // Wet outdoor surfaces become visibly glossier/darker-reflective
       const targetRough = Math.max(0.14, spec.baseRoughness * (1 - w * 0.52));
       spec.material.roughness = targetRough;
+      spec.material.color.copy(spec.baseColor).multiplyScalar(1 - w * 0.075);
     }
   }
 
@@ -510,6 +623,7 @@ export class PbrMaterialLibrary {
       tex.dispose();
     }
     this.specs.clear();
+    this.textureSets.clear();
     this.textures = [];
   }
 }
