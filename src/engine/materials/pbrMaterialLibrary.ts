@@ -397,11 +397,15 @@ export class PbrMaterialLibrary {
   private weatherMaterials: Array<{ material: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial; baseRoughness: number; baseColor: THREE.Color }> = [];
   private barkMaterial: THREE.MeshStandardMaterial;
   private readonly textureSize: number;
+  private readonly maxAnisotropy: number;
 
   constructor(renderer: THREE.WebGLRenderer, isSoftwareGl: boolean) {
-    this.textureSize = Math.max(128, Math.min(isSoftwareGl ? 256 : 512, renderer.capabilities.maxTextureSize));
-    const maxAniso = Math.min(isSoftwareGl ? 4 : 12, renderer.capabilities.getMaxAnisotropy());
-    this.barkMaterial = createBarkMaterial(maxAniso, (t) => this.textures.push(t), this.textureSize);
+    const mobileLike = /Android|iPhone|iPad/i.test(navigator.userAgent);
+    const deviceMemory = Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? (mobileLike ? 4 : 8));
+    const constrainedDevice = mobileLike && deviceMemory <= 4;
+    this.textureSize = Math.max(128, Math.min(isSoftwareGl ? 256 : constrainedDevice ? 384 : 512, renderer.capabilities.maxTextureSize));
+    this.maxAnisotropy = Math.min(isSoftwareGl ? 4 : constrainedDevice ? 6 : 12, renderer.capabilities.getMaxAnisotropy());
+    this.barkMaterial = createBarkMaterial(this.maxAnisotropy, (t) => this.textures.push(t), this.textureSize);
 
     const defs: Array<{
       type: SurfaceMaterialType;
@@ -429,7 +433,7 @@ export class PbrMaterialLibrary {
     ];
 
     for (const d of defs) {
-      const { map, bumpMap, roughnessMap } = createProceduralTextureSet(d.type, maxAniso, this.textureSize);
+      const { map, bumpMap, roughnessMap } = createProceduralTextureSet(d.type, this.maxAnisotropy, this.textureSize);
       this.textureSets.set(d.type, { map, bumpMap, roughnessMap });
       map.repeat.set(d.repeat, d.repeat);
       bumpMap.repeat.set(d.repeat, d.repeat);
@@ -599,7 +603,7 @@ export class PbrMaterialLibrary {
     for (const texture of [map, bumpMap, roughnessMap]) {
       texture.wrapS = THREE.ClampToEdgeWrapping;
       texture.wrapT = THREE.ClampToEdgeWrapping;
-      texture.anisotropy = Math.min(12, this.textureSize >= 512 ? 12 : 4);
+      texture.anisotropy = this.maxAnisotropy;
       texture.generateMipmaps = true;
       texture.needsUpdate = true;
       this.textures.push(texture);
