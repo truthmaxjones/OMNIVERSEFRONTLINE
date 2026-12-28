@@ -38,6 +38,8 @@ export interface WeaponActionVisualPose {
   leftHandReloadBlend01: number;
   /** 0..1 right-hand tilt angle for reload presentation */
   reloadTilt01: number;
+  /** 0 = closed, 1 = fully lifted hinged top feed cover (M240B belt reload) */
+  feedCoverOpen01: number;
 }
 
 export interface ReloadTimingProfile {
@@ -46,6 +48,8 @@ export interface ReloadTimingProfile {
 }
 
 export function resolveReloadStyle(weaponId: string, category: WeaponCategory): WeaponReloadStyle {
+  if (weaponId === 'm240b') return 'lmg_belt';
+  if (weaponId === 'rpk' || category === 'lmg') return 'lmg_mag';
   if (weaponId === 'mossberg_500') return 'shotgun_pump';
   if (weaponId === 'benelli_m4' || category === 'shotgun') return 'shotgun_auto';
   if (weaponId === 'm40a5') return 'precision_bolt';
@@ -116,6 +120,24 @@ const DEFAULT_RELOAD_PROFILES: Record<WeaponReloadStyle, ReloadTimingProfile> = 
       handling_start: 0.07,
       mag_detach: 0.27,
       mag_insert: 0.64,
+      action_confirm: 0.86,
+    },
+  },
+  lmg_mag: {
+    durationSec: 2.55,
+    cueTimes: {
+      handling_start: 0.06,
+      mag_detach: 0.26,
+      mag_insert: 0.62,
+      action_confirm: 0.85,
+    },
+  },
+  lmg_belt: {
+    durationSec: 3.40,
+    cueTimes: {
+      handling_start: 0.08,
+      mag_detach: 0.28,
+      mag_insert: 0.62,
       action_confirm: 0.86,
     },
   },
@@ -205,7 +227,14 @@ export class WeaponActionStateMachine {
     } else {
       this.state = 'equip';
       this.equipElapsed = 0;
-      this.equipDuration = category === 'handgun' ? 0.24 : category === 'precision' ? 0.44 : 0.34;
+      this.equipDuration =
+        category === 'handgun'
+          ? 0.24
+          : category === 'lmg'
+            ? 0.52
+            : category === 'precision'
+              ? 0.44
+              : 0.34;
     }
 
     this.bus?.emit('weapon_equipped', {
@@ -333,6 +362,7 @@ export class WeaponActionStateMachine {
     let leftHandReloadBlend01 = 0;
     let reloadTilt01 = 0;
     let equipOffset01 = 0;
+    let feedCoverOpen01 = 0;
 
     if (this.state === 'equip') {
       const t = Math.min(1, this.equipElapsed / Math.max(0.05, this.equipDuration));
@@ -344,7 +374,57 @@ export class WeaponActionStateMachine {
       const isTubularShotgun =
         this.reloadStyle === 'shotgun_pump' || this.reloadStyle === 'shotgun_auto';
 
-      if (isTubularShotgun) {
+      if (this.reloadStyle === 'lmg_belt') {
+        // Belt-fed GPMG choreography (M240B):
+        // 1. Lift hinged top feed cover (0.08 -> 0.22)
+        // 2. Detach spent ammo box & clear belt (0.22 -> 0.40)
+        // 3. Bring fresh 100/200-rd belt pouch up & drape linked brass across feed tray (0.40 -> 0.72)
+        // 4. Close hinged top feed cover firmly (0.72 -> 0.84)
+        // 5. Confirm action / cycle charging handle & return support hand (0.84 -> 1.0)
+        if (p < 0.22) {
+          reloadPhase = 'handling_start';
+          const k = p / 0.22;
+          reloadTilt01 = k * 0.78;
+          leftHandReloadBlend01 = k;
+          feedCoverOpen01 = Math.min(1, Math.max(0, (p - 0.08) / 0.14));
+        } else if (p < 0.40) {
+          reloadPhase = 'mag_detach';
+          const k = (p - 0.22) / 0.18;
+          reloadTilt01 = 0.78;
+          leftHandReloadBlend01 = 1;
+          feedCoverOpen01 = 1;
+          magDrop01 = Math.min(1, k * 1.12);
+        } else if (p < 0.56) {
+          reloadPhase = 'mag_swap';
+          reloadTilt01 = 0.78;
+          leftHandReloadBlend01 = 1;
+          feedCoverOpen01 = 1;
+          magDrop01 = 1;
+        } else if (p < 0.72) {
+          reloadPhase = 'mag_insert';
+          const k = (p - 0.56) / 0.16;
+          reloadTilt01 = 0.78;
+          leftHandReloadBlend01 = 1;
+          feedCoverOpen01 = 1;
+          magDrop01 = 1 - Math.min(1, k);
+        } else if (p < 0.88) {
+          reloadPhase = 'action_confirm';
+          const k = (p - 0.72) / 0.16;
+          feedCoverOpen01 = Math.max(0, 1 - k * 1.6);
+          reloadTilt01 = (1 - k * 0.4) * 0.78;
+          leftHandReloadBlend01 = 1 - k * 0.35;
+          magDrop01 = 0;
+          boltCycle01 = k > 0.45 ? Math.sin(((k - 0.45) / 0.55) * Math.PI) : 0;
+        } else {
+          reloadPhase = 'recover';
+          const k = (p - 0.88) / 0.12;
+          feedCoverOpen01 = 0;
+          reloadTilt01 = (1 - k) * 0.46;
+          leftHandReloadBlend01 = (1 - k) * 0.65;
+          magDrop01 = 0;
+          boltCycle01 = 0;
+        }
+      } else if (isTubularShotgun) {
         // Under-receiver tubular shotgun game choreography: no detachable box drop (magDrop01 stays 0),
         // rhythmic shell-feeding sweeps followed by final pump forend / auto-bolt cycle.
         magDrop01 = 0;
@@ -372,13 +452,15 @@ export class WeaponActionStateMachine {
           boltCycle01 = 0;
         }
       } else {
-        // Box-magazine choreography tailored by weapon family (handgun / smg / rifle / precision)
+        // Box/drum-magazine choreography tailored by weapon family (handgun / smg / rifle / precision / lmg_mag)
         const tiltScale =
           this.reloadStyle === 'handgun'
             ? 0.82
             : this.reloadStyle === 'precision_bolt'
               ? 1.12
-              : 1.0;
+              : this.reloadStyle === 'lmg_mag'
+                ? 0.92
+                : 1.0;
 
         if (p < 0.16) {
           reloadPhase = 'handling_start';
@@ -432,6 +514,7 @@ export class WeaponActionStateMachine {
       recoilImpulse01: this.recoilImpulse01,
       leftHandReloadBlend01,
       reloadTilt01,
+      feedCoverOpen01,
     };
   }
 }

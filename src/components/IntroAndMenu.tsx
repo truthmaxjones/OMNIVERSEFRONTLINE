@@ -762,7 +762,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </span>
               </span>
               <span className="hidden [@media(min-height:540px)]:inline font-mono-tabular text-[10px] text-[#8d99a0] shrink-0">
-                15
+                17
               </span>
             </button>
 
@@ -880,7 +880,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 <strong className="text-[#f2efe8]">OmniVerse: FRONTLINE</strong> is a grounded 3D
                 tactical experience set in the Appalachian Proving Grounds. Play as{' '}
                 <strong className="text-[#f2efe8]">Cam Jones</strong> across third-person and
-                first-person perspectives, customize gear in the Character Workshop, and inspect 15
+                first-person perspectives, customize gear in the Character Workshop, and inspect 17
                 modular weapon platforms in the Gunsmith Studio.
               </p>
 

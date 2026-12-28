@@ -11,6 +11,7 @@ import {
   TextureQualityTier,
 } from '../materials/heroTextures';
 import { computeM4A1LayoutAnchors, M4A1_EXTERIOR_SPEC } from './m4a1Spec';
+import { buildActiveSightMeta } from './sightAlignment';
 import type { BuiltWeaponRig } from './weaponBuilder';
 
 /**
@@ -1395,47 +1396,47 @@ export function buildHeroM4A1(
     const objR = isLpvo ? 0.021 : 0.0225;
 
     const tube = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.0155, 0.0155, scopeLen, 18, 1, true)).rotateX(Math.PI / 2),
+      trackGeo(new THREE.CylinderGeometry(0.0155, 0.0155, scopeLen * 0.56, 18, 1, true)).rotateX(Math.PI / 2),
       opticHousingMat
     );
     tube.position.set(0, railMountY + 0.038, opticZ);
     const objBell = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(objR, 0.016, 0.056, 18, 1, true)).rotateX(Math.PI / 2),
+      trackGeo(new THREE.CylinderGeometry(objR, 0.0155, 0.056, 18, 1, true)).rotateX(Math.PI / 2),
       opticHousingMat
     );
-    objBell.position.set(0, railMountY + 0.038, opticZ + scopeLen * 0.42);
+    objBell.position.set(0, railMountY + 0.038, opticZ + scopeLen * 0.28 + 0.028);
     const occBell = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.016, 0.0195, 0.044, 18, 1, true)).rotateX(Math.PI / 2),
+      trackGeo(new THREE.CylinderGeometry(0.0155, 0.0195, 0.044, 18, 1, true)).rotateX(Math.PI / 2),
       opticHousingMat
     );
-    occBell.position.set(0, railMountY + 0.038, opticZ - scopeLen * 0.42);
+    occBell.position.set(0, railMountY + 0.038, opticZ - scopeLen * 0.28 - 0.022);
 
     const mountBar = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.028, 0.014, 0.098)),
-      steelMat
+      trackGeo(new THREE.BoxGeometry(0.028, 0.012, 0.098)),
+      receiverMat
     );
-    mountBar.position.set(0, railMountY + 0.007, opticZ);
+    mountBar.position.set(0, railMountY + 0.006, opticZ);
     for (const rz of [-0.034, 0.036]) {
       const ring = new THREE.Mesh(
-        trackGeo(new THREE.TorusGeometry(0.0175, 0.0045, 8, 18)),
-        steelMat
+        trackGeo(new THREE.TorusGeometry(0.0175, 0.0038, 8, 18)),
+        receiverMat
       );
       ring.position.set(0, railMountY + 0.038, opticZ + rz);
-      const pillar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.024, 0.022, 0.016)), steelMat);
-      pillar.position.set(0, railMountY + 0.019, opticZ + rz);
+      const pillar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.022, 0.015, 0.014)), receiverMat);
+      pillar.position.set(0, railMountY + 0.012, opticZ + rz);
       opticGroup.add(ring, pillar);
     }
 
     const elevTurret = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.0085, 0.0085, 0.014, 12)),
-      steelMat
+      trackGeo(new THREE.CylinderGeometry(0.0085, 0.0085, 0.012, 12)),
+      receiverMat
     );
-    elevTurret.position.set(0, railMountY + 0.056, opticZ);
+    elevTurret.position.set(0, railMountY + 0.060, opticZ);
     const windTurret = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.008, 0.008, 0.014, 12)).rotateZ(Math.PI / 2),
-      steelMat
+      trackGeo(new THREE.CylinderGeometry(0.008, 0.008, 0.012, 12)).rotateZ(Math.PI / 2),
+      receiverMat
     );
-    windTurret.position.set(-0.02, railMountY + 0.038, opticZ);
+    windTurret.position.set(-0.022, railMountY + 0.038, opticZ);
 
     if (!isLpvo) {
       // Iconic glowing red fiber-optic collector spine on ACOG prism
@@ -1449,8 +1450,42 @@ export function buildHeroM4A1(
 
     const frontLens = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(objR * 0.86, 16)), opticGlassMat);
     frontLens.position.set(0, railMountY + 0.038, opticZ + scopeLen * 0.56);
-    opticGroup.add(tube, objBell, occBell, mountBar, elevTurret, windTurret, frontLens);
+    const rearLens = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.017, 16)), opticGlassMat);
+    rearLens.rotation.y = Math.PI;
+    rearLens.position.set(0, railMountY + 0.038, opticZ - scopeLen * 0.48);
+
+    // Crisp 3D optical reticle centered on exact scope bore centerline
+    const reticleZ = opticZ + 0.012;
+    const reticleY = railMountY + 0.038;
+    const hHair = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.022, 0.0007, 0.0005)), darkRecessMat);
+    hHair.position.set(0, reticleY, reticleZ);
+    const vHair = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.0007, 0.022, 0.0005)), darkRecessMat);
+    vHair.position.set(0, reticleY, reticleZ);
+    const centerDot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.0013, 6, 6)), redDotMat);
+    centerDot.position.set(0, reticleY, reticleZ);
+    opticGroup.add(tube, objBell, occBell, mountBar, elevTurret, windTurret, frontLens, rearLens, hHair, vHair, centerDot);
   }
+
+  // Exact optical sightline anchor for mathematically aligned 1P ADS across every M4A1 optic
+  const sightMeta = buildActiveSightMeta(config.attachments.optic, opStyle, def.category);
+  const sightAnchor = new THREE.Object3D();
+  sightAnchor.name = 'Socket_SightAlign';
+  if (opStyle === 'irons') {
+    sightAnchor.position.set(0, railMountY + 0.024, rearBuisZ - 0.002);
+  } else if (opStyle === 'tube_red_dot') {
+    sightAnchor.position.set(0, railMountY + 0.036, 0.016);
+  } else if (opStyle === 'holo') {
+    sightAnchor.position.set(0, railMountY + 0.035, 0.018);
+  } else {
+    sightAnchor.position.set(0, railMountY + 0.038, 0.022);
+  }
+  opticGroup.add(sightAnchor);
+
+  // Documented magazine well seating anchor
+  const magAnchor = new THREE.Object3D();
+  magAnchor.name = 'Socket_MagazineWell';
+  magAnchor.position.set(0, -0.028, 0.062);
+  receiverGroup.add(magAnchor);
 
   // Enable clean shadow casting across all weapon meshes
   root.traverse((o) => {
@@ -1480,6 +1515,9 @@ export function buildHeroM4A1(
     muzzleTip,
     gripAnchor,
     foregripAnchor,
+    sightAnchor,
+    sightMeta,
+    magAnchor,
     parts,
     setExplode(amount: number) {
       const clamped = Math.max(0, Math.min(1, amount));

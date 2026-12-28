@@ -30,6 +30,8 @@ interface CharacterWorkshopOverlayProps {
   animPreset: CharacterAnimPreset;
   animPaused: boolean;
   animScrub01: number | null;
+  animSpeed: number;
+  animLoop: boolean;
   workshopWeaponId: string;
   lighting: WorkshopLightingPreset;
   skeletonVisible: boolean;
@@ -38,6 +40,8 @@ interface CharacterWorkshopOverlayProps {
   onSelectAnim: (preset: CharacterAnimPreset) => void;
   onToggleAnimPaused: () => void;
   onScrubAnim: (phase01: number | null) => void;
+  onSelectAnimSpeed: (speed: number) => void;
+  onToggleAnimLoop: () => void;
   onSelectWorkshopWeapon: (weaponId: string) => void;
   onSelectLighting: (preset: WorkshopLightingPreset) => void;
   onSelectCameraView: (view: WorkshopCameraView) => void;
@@ -56,6 +60,8 @@ export const CharacterWorkshopOverlay: React.FC<CharacterWorkshopOverlayProps> =
   animPreset,
   animPaused,
   animScrub01,
+  animSpeed,
+  animLoop,
   workshopWeaponId,
   lighting,
   skeletonVisible,
@@ -64,6 +70,8 @@ export const CharacterWorkshopOverlay: React.FC<CharacterWorkshopOverlayProps> =
   onSelectAnim,
   onToggleAnimPaused,
   onScrubAnim,
+  onSelectAnimSpeed,
+  onToggleAnimLoop,
   onSelectWorkshopWeapon,
   onSelectLighting,
   onSelectCameraView,
@@ -429,6 +437,35 @@ export const CharacterWorkshopOverlay: React.FC<CharacterWorkshopOverlayProps> =
                     </button>
                   )}
 
+                  <div className="flex items-center gap-1" role="group" aria-label="Playback Speed">
+                    {[0.25, 0.5, 1, 1.5].map((spd) => (
+                      <button
+                        key={spd}
+                        type="button"
+                        onClick={() => onSelectAnimSpeed(spd)}
+                        className={`px-2 py-1 text-[11px] font-mono-tabular cursor-pointer ${
+                          animSpeed === spd
+                            ? 'bg-[#c9963b] text-[#111416] font-semibold'
+                            : 'bg-[#1a2125] text-[#cbd2d6] hover:bg-[#273138]'
+                        }`}
+                      >
+                        {spd}x
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onToggleAnimLoop}
+                    className={`px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                      animLoop
+                        ? 'bg-[#29433a] text-[#e4f7ef] border border-[#6ec4a7]/40'
+                        : 'bg-[#1a2125] text-[#cbd2d6] border border-[#b8a98a]/20'
+                    }`}
+                  >
+                    {animLoop ? 'Loop: On' : 'Loop: Once'}
+                  </button>
+
                   <select
                     aria-label="Review Weapon Category"
                     value={workshopWeaponId}
@@ -440,6 +477,8 @@ export const CharacterWorkshopOverlay: React.FC<CharacterWorkshopOverlayProps> =
                     <option value="hk_mp5a3">SMG: HK MP5A3</option>
                     <option value="mossberg_500">Shotgun: Mossberg 500</option>
                     <option value="m40a5">Sniper: M40A5 Bolt</option>
+                    <option value="rpk">LMG: RPK (45-rd Mag)</option>
+                    <option value="m240b">LMG: M240B (Belt-Fed)</option>
                   </select>
                 </div>
 

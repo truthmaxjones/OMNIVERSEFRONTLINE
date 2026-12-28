@@ -145,52 +145,73 @@ function createIrisTexture(): THREE.CanvasTexture {
   const cy = size / 2;
 
   // Natural sclera with subtle warm peripheral vascular shading
-  const scleraGrad = ctx.createRadialGradient(cx, cy, size * 0.15, cx, cy, size * 0.5);
-  scleraGrad.addColorStop(0, '#f3efe9');
-  scleraGrad.addColorStop(0.7, '#ece4db');
-  scleraGrad.addColorStop(1, '#d9c4b8');
+  const scleraGrad = ctx.createRadialGradient(cx, cy, size * 0.14, cx, cy, size * 0.52);
+  scleraGrad.addColorStop(0, '#f4f0ea');
+  scleraGrad.addColorStop(0.68, '#ebe2d8');
+  scleraGrad.addColorStop(0.90, '#d9beb0');
+  scleraGrad.addColorStop(1, '#c39789');
   ctx.fillStyle = scleraGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle sclera vascular softness near corners (zero uncanny flat white)
+  const caruncleGrad = ctx.createRadialGradient(cx + size * 0.44, cy + size * 0.04, 1, cx + size * 0.44, cy + size * 0.04, size * 0.14);
+  caruncleGrad.addColorStop(0, 'rgba(182, 102, 92, 0.42)');
+  caruncleGrad.addColorStop(1, 'rgba(182, 102, 92, 0)');
+  ctx.fillStyle = caruncleGrad;
   ctx.fillRect(0, 0, size, size);
 
   // Dark outer limbal ring
   const irisR = size * 0.245;
-  ctx.fillStyle = '#1f262c';
+  ctx.fillStyle = '#1a2127';
   ctx.beginPath();
   ctx.arc(cx, cy, irisR, 0, Math.PI * 2);
   ctx.fill();
 
   // Steel-blue/grey-hazel iris matching Cam's uploaded portrait
-  const irisGrad = ctx.createRadialGradient(cx, cy, irisR * 0.28, cx, cy, irisR * 0.94);
-  irisGrad.addColorStop(0, '#6a5b44'); // warm inner collarette
-  irisGrad.addColorStop(0.45, '#596d76'); // cool steel blue-grey body
-  irisGrad.addColorStop(0.85, '#3b4a54');
-  irisGrad.addColorStop(1, '#212a30');
+  const irisGrad = ctx.createRadialGradient(cx, cy, irisR * 0.26, cx, cy, irisR * 0.94);
+  irisGrad.addColorStop(0, '#6e5c42'); // warm inner collarette
+  irisGrad.addColorStop(0.42, '#5c727c'); // cool steel blue-grey body
+  irisGrad.addColorStop(0.84, '#364650');
+  irisGrad.addColorStop(1, '#1d252c');
   ctx.fillStyle = irisGrad;
   ctx.beginPath();
   ctx.arc(cx, cy, irisR * 0.93, 0, Math.PI * 2);
   ctx.fill();
 
-  // Fine radial iris fibers
-  for (let i = 0; i < 64; i++) {
-    const a = (i / 64) * Math.PI * 2;
-    ctx.strokeStyle = i % 2 === 0 ? 'rgba(155,178,186,0.22)' : 'rgba(42,35,28,0.25)';
-    ctx.lineWidth = 1.2;
+  // Fine radial iris crypts & fibers
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(164,186,194,0.24)' : 'rgba(38,31,24,0.26)';
+    ctx.lineWidth = 1.15;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * irisR * 0.34, cy + Math.sin(a) * irisR * 0.34);
-    ctx.lineTo(cx + Math.cos(a) * irisR * 0.88, cy + Math.sin(a) * irisR * 0.88);
+    ctx.lineTo(cx + Math.cos(a) * irisR * 0.89, cy + Math.sin(a) * irisR * 0.89);
     ctx.stroke();
   }
 
   // Deep black pupil
-  ctx.fillStyle = '#090a0c';
+  ctx.fillStyle = '#08090b';
   ctx.beginPath();
-  ctx.arc(cx, cy, irisR * 0.42, 0, Math.PI * 2);
+  ctx.arc(cx, cy, irisR * 0.41, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle natural catchlight
-  ctx.fillStyle = 'rgba(255,250,240,0.72)';
+  // Subtle upper-eyelid ambient occlusion crescent over top of iris
+  const lidShadow = ctx.createLinearGradient(cx, cy - irisR, cx, cy - irisR * 0.12);
+  lidShadow.addColorStop(0, 'rgba(18, 16, 15, 0.46)');
+  lidShadow.addColorStop(1, 'rgba(18, 16, 15, 0)');
+  ctx.fillStyle = lidShadow;
   ctx.beginPath();
-  ctx.arc(cx - irisR * 0.22, cy - irisR * 0.24, irisR * 0.14, 0, Math.PI * 2);
+  ctx.arc(cx, cy, irisR * 1.05, Math.PI, Math.PI * 2);
+  ctx.fill();
+
+  // Primary & secondary natural corneal catchlights
+  ctx.fillStyle = 'rgba(255,250,240,0.78)';
+  ctx.beginPath();
+  ctx.arc(cx - irisR * 0.24, cy - irisR * 0.24, irisR * 0.13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(220,235,248,0.34)';
+  ctx.beginPath();
+  ctx.arc(cx + irisR * 0.22, cy + irisR * 0.26, irisR * 0.06, 0, Math.PI * 2);
   ctx.fill();
 
   const tex = new THREE.CanvasTexture(c);
@@ -358,9 +379,11 @@ export interface CamRigAnimationInput {
   weaponCategory?: WeaponCategory;
   /** Synchronized bolt/pump cycle (0..1) for bolt-action & pump 3P arm motion */
   boltCycle01?: number;
-  /** Animation Review Harness controls (Character Workshop play/pause & timeline scrub) */
+  /** Animation Review Harness controls (Character Workshop play/pause, speed, loop & timeline scrub) */
   paused?: boolean;
   manualScrubPhase01?: number | null;
+  playbackSpeed?: number;
+  loop?: boolean;
 }
 
 export class CamJonesCharacter {
@@ -1777,10 +1800,13 @@ export class CamJonesCharacter {
   }
 
   public update(dt: number, input: CamRigAnimationInput): void {
-    const safeDt = input.paused ? 0 : Math.min(dt, 0.05);
+    const speedScale = THREE.MathUtils.clamp(input.playbackSpeed ?? 1, 0.1, 2.5);
+    const safeDt = input.paused ? 0 : Math.min(dt, 0.05) * speedScale;
     const hasManualScrub = input.manualScrubPhase01 != null;
     if (hasManualScrub) {
       this.elapsed = (input.manualScrubPhase01 ?? 0) * 2.4;
+    } else if (input.loop === false) {
+      this.elapsed = Math.min(2.4, this.elapsed + safeDt);
     } else {
       this.elapsed += safeDt;
     }
@@ -1824,13 +1850,13 @@ export class CamJonesCharacter {
     let anklePitchL = 0;
     let anklePitchR = 0;
 
-    let armPitchL = -0.74;
+    let armPitchL = -0.78;
     let armYawL = -0.44;
     let elbowBendL = -0.96;
 
-    let armPitchR = -0.78;
-    let armYawR = 0.14;
-    let elbowBendR = -0.94;
+    let armPitchR = -0.84;
+    let armYawR = 0.28;
+    let elbowBendR = -1.04;
     let wristRollR = 0;
 
     const breathe = Math.sin(this.elapsed * 2.0);
@@ -2098,6 +2124,38 @@ export class CamJonesCharacter {
           armYawR = 0.04;
           elbowBendR = -1.18 - bWave * 0.24;
           armPitchL = -1.16; armYawL = -0.46; elbowBendL = -0.92;
+        }
+      } else if (reloadStyle === 'lmg_belt') {
+        // Belt-fed GPMG (M240B) 3P choreography: lift hinged top cover -> swap ammo pouch -> drape linked brass -> slam cover shut
+        armPitchR = -0.94 - reloadTilt * 0.10;
+        armYawR = 0.16 + reloadTilt * 0.12;
+        elbowBendR = -0.92;
+        wristRollR = reloadTilt * 0.24;
+        if (reloadProgress < 0.22) {
+          armPitchL = -1.22; armYawL = -0.34; elbowBendL = -0.88;
+        } else if (reloadProgress < 0.56) {
+          armPitchL = -0.50; armYawL = -0.32; elbowBendL = -1.36;
+        } else if (reloadProgress < 0.72) {
+          armPitchL = -1.08; armYawL = -0.44; elbowBendL = -1.04;
+        } else if (reloadProgress < 0.88) {
+          armPitchL = -1.24; armYawL = -0.34; elbowBendL = -0.90;
+        } else {
+          armPitchL = -1.06; armYawL = -0.46; elbowBendL = -0.96;
+        }
+      } else if (reloadStyle === 'lmg_mag') {
+        // RPK heavy 45-rd curved / 75-rd drum swap
+        armPitchR = -0.98 - reloadTilt * 0.12;
+        armYawR = 0.20 + reloadTilt * 0.14;
+        elbowBendR = -0.98;
+        wristRollR = reloadTilt * 0.34;
+        if (reloadProgress < 0.36) {
+          armPitchL = -0.96; armYawL = -0.46; elbowBendL = -1.14;
+        } else if (reloadProgress < 0.56) {
+          armPitchL = -0.46; armYawL = -0.34; elbowBendL = -1.38;
+        } else if (reloadProgress < 0.76) {
+          armPitchL = -1.04; armYawL = -0.48; elbowBendL = -1.10;
+        } else {
+          armPitchL = -1.16; armYawL = -0.38; elbowBendL = -0.94;
         }
       } else {
         // Rifle / SMG / DMR tactical box-magazine swap

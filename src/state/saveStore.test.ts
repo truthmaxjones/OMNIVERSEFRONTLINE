@@ -30,5 +30,5 @@ test('save state round-trips cleanly and recovers gracefully from corrupted JSON
 
   const recovered = deserializeSaveState('{broken json!!!');
   assert.equal(recovered.version, 1);
-  assert.equal(Object.keys(recovered.weaponConfigs).length, 15);
+  assert.equal(Object.keys(recovered.weaponConfigs).length, 17);
 });

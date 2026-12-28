@@ -137,5 +137,38 @@ describe('WeaponActionStateMachine', () => {
     }
     assert.equal(boltStyleSeen, 'precision_bolt');
     assert.ok(maxBoltMagDrop > 0.9, 'M40A5 detachable box magazine should drop during mag_detach');
+
+    // RPK light machine gun: lmg_mag heavy curved/drum reload (feedCoverOpen01 remains 0)
+    sm.equipWeapon('rpk', 'lmg', true);
+    sm.startReload(false, () => ({ ammoAfter: 45, reserveAfter: 135 }));
+    let rpkStyleSeen = '';
+    let rpkMaxCover = 0;
+    let rpkMaxMagDrop = 0;
+    for (let i = 0; i < 60; i++) {
+      const pose = sm.update(0.05);
+      rpkStyleSeen = pose.reloadStyle;
+      rpkMaxCover = Math.max(rpkMaxCover, pose.feedCoverOpen01);
+      rpkMaxMagDrop = Math.max(rpkMaxMagDrop, pose.magDrop01);
+    }
+    assert.equal(rpkStyleSeen, 'lmg_mag');
+    assert.equal(rpkMaxCover, 0);
+    assert.ok(rpkMaxMagDrop > 0.9);
+
+    // M240B belt-fed GPMG: lmg_belt lifts hinged top feed cover, swaps ammo box, and closes cover before finish
+    sm.equipWeapon('m240b', 'lmg', true);
+    sm.startReload(false, () => ({ ammoAfter: 100, reserveAfter: 200 }));
+    let m240StyleSeen = '';
+    let m240MaxCover = 0;
+    let m240MaxMagDrop = 0;
+    for (let i = 0; i < 75; i++) {
+      const pose = sm.update(0.05);
+      m240StyleSeen = pose.reloadStyle;
+      m240MaxCover = Math.max(m240MaxCover, pose.feedCoverOpen01);
+      m240MaxMagDrop = Math.max(m240MaxMagDrop, pose.magDrop01);
+    }
+    assert.equal(m240StyleSeen, 'lmg_belt');
+    assert.ok(m240MaxCover > 0.95, 'M240B belt reload must open hinged top feed cover');
+    assert.ok(m240MaxMagDrop > 0.9, 'M240B belt reload must swap under-receiver belt box');
+    assert.equal(sm.getVisualPose().feedCoverOpen01, 0, 'M240B feed cover must close after reload completes');
   });
 });

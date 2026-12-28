@@ -10,8 +10,8 @@ import {
   WEAPONS,
 } from './weapons';
 
-test('weapon catalog contains all 15 required initial models', () => {
-  assert.equal(WEAPONS.length, 15);
+test('weapon catalog contains all 17 required models including RPK and M240B LMGs', () => {
+  assert.equal(WEAPONS.length, 17);
   const expectedNames = [
     'SIG M17',
     'Glock 19',
@@ -28,6 +28,8 @@ test('weapon catalog contains all 15 required initial models', () => {
     'Benelli M4',
     'M110',
     'M40A5',
+    'RPK',
+    'M240B',
   ];
   for (const name of expectedNames) {
     assert.ok(
@@ -35,6 +37,12 @@ test('weapon catalog contains all 15 required initial models', () => {
       `Missing required weapon model: ${name}`
     );
   }
+  const rpk = getWeaponById('rpk');
+  const m240b = getWeaponById('m240b');
+  assert.equal(rpk.category, 'lmg');
+  assert.equal(m240b.category, 'lmg');
+  assert.equal(isAttachmentCompatible(rpk, 'magazine', 'mag_rpk_drum'), true);
+  assert.equal(isAttachmentCompatible(m240b, 'magazine', 'mag_m240_belt_200'), true);
 });
 
 test('weapon-specific attachment compatibility rejects invalid cross-class parts', () => {

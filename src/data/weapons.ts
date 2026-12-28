@@ -112,6 +112,9 @@ export const ATTACHMENTS: Record<string, AttachmentOption> = {
   mag_extended: { id: 'mag_extended', slot: 'magazine', name: 'Extended Capacity Mag', weightDeltaKg: 0.24, handlingDelta: -4, stabilityDelta: 2, rangeDelta: 0, concealmentDelta: -6, visualStyle: 'extended' },
   mag_polymer_window: { id: 'mag_polymer_window', slot: 'magazine', name: 'Windowed Polymer Mag', weightDeltaKg: -0.05, handlingDelta: 3, stabilityDelta: 1, rangeDelta: 0, concealmentDelta: 1, visualStyle: 'polymer' },
   mag_tube_ext: { id: 'mag_tube_ext', slot: 'magazine', name: 'Extended Tube (+2)', weightDeltaKg: 0.18, handlingDelta: -3, stabilityDelta: 3, rangeDelta: 0, concealmentDelta: -3, visualStyle: 'tube_ext' },
+  mag_rpk_drum: { id: 'mag_rpk_drum', slot: 'magazine', name: '75-Rd Steel Drum Mag', weightDeltaKg: 0.92, handlingDelta: -9, stabilityDelta: 5, rangeDelta: 0, concealmentDelta: -10, visualStyle: 'rpk_drum' },
+  mag_m240_belt_100: { id: 'mag_m240_belt_100', slot: 'magazine', name: '100-Rd Assault Belt Pouch', weightDeltaKg: 0, handlingDelta: 0, stabilityDelta: 0, rangeDelta: 0, concealmentDelta: 0, visualStyle: 'belt_100' },
+  mag_m240_belt_200: { id: 'mag_m240_belt_200', slot: 'magazine', name: '200-Rd Linked Ammo Box', weightDeltaKg: 1.45, handlingDelta: -10, stabilityDelta: 8, rangeDelta: 0, concealmentDelta: -12, visualStyle: 'belt_200' },
 
   // Stocks
   stock_std: { id: 'stock_std', slot: 'stock', name: 'Factory Standard Stock', weightDeltaKg: 0, handlingDelta: 0, stabilityDelta: 0, rangeDelta: 0, concealmentDelta: 0, visualStyle: 'standard' },
@@ -535,6 +538,94 @@ export const WEAPONS: WeaponDefinition[] = [
     defaultFinish: 'ranger_green',
     description: 'Bolt-action precision rifle with heavy match barrel, adjustable cheek saddle, and night-vision bridge.',
   },
+
+  // LIGHT & MEDIUM MACHINE GUNS (16-17)
+  {
+    id: 'rpk',
+    name: 'RPK',
+    manufacturer: 'Molot Vyatskie',
+    category: 'lmg',
+    caliberFamily: 'heavy_76h',
+    caliberLabel: '76S Squad Auto',
+    magCapacity: 45,
+    fireModes: ['semi', 'auto'],
+    rpmGame: 620,
+    baseWeightKg: 4.8,
+    baseStats: { handling: 54, stability: 82, range: 78, concealment: 26 },
+    silhouette: {
+      bodyLength: 0.72,
+      bodyHeight: 0.22,
+      bodyWidth: 0.058,
+      barrelLength: 0.59,
+      barrelRadius: 0.0135,
+      stockStyle: 'rpk_clubfoot',
+      magStyle: 'rpk_45_curved',
+      receiverStyle: 'rpk',
+    },
+    supportedSlots: ['muzzle', 'optic', 'handguard', 'underbarrel', 'magazine', 'stock', 'grip'],
+    compatibleAttachments: {
+      muzzle: ['muzzle_none', 'muzzle_flash_hider', 'muzzle_compensator', 'muzzle_suppressor_rifle'],
+      optic: ['optic_irons', 'optic_red_dot', 'optic_holo', 'optic_acog_4x'],
+      handguard: ['hg_polymer_std', 'hg_quad_rail'],
+      underbarrel: ['ub_bipod', 'ub_none', 'ub_vert_grip'],
+      magazine: ['mag_std', 'mag_rpk_drum'],
+      stock: ['stock_std', 'stock_collapsed'],
+      grip: ['grip_std', 'grip_stippled'],
+    },
+    defaultAttachments: {
+      muzzle: 'muzzle_flash_hider',
+      optic: 'optic_irons',
+      handguard: 'hg_polymer_std',
+      underbarrel: 'ub_bipod',
+      magazine: 'mag_std',
+      stock: 'stock_std',
+      grip: 'grip_std',
+    },
+    defaultFinish: 'matte_oxide',
+    description: 'Heavy-barreled squad automatic rifle with bulged trunnion receiver, clubfoot stock, folding front bipod, and extended curved or drum magazines.',
+  },
+  {
+    id: 'm240b',
+    name: 'M240B',
+    manufacturer: 'FN Ordnance',
+    category: 'lmg',
+    caliberFamily: 'heavy_76h',
+    caliberLabel: '76H Belt-Fed',
+    magCapacity: 100,
+    fireModes: ['auto'],
+    rpmGame: 650,
+    baseWeightKg: 12.2,
+    baseStats: { handling: 34, stability: 90, range: 90, concealment: 12 },
+    silhouette: {
+      bodyLength: 0.86,
+      bodyHeight: 0.24,
+      bodyWidth: 0.088,
+      barrelLength: 0.551,
+      barrelRadius: 0.0155,
+      stockStyle: 'm240_buttstock',
+      magStyle: 'm240_belt_box',
+      receiverStyle: 'm240b',
+    },
+    supportedSlots: ['muzzle', 'optic', 'underbarrel', 'magazine', 'stock', 'grip'],
+    compatibleAttachments: {
+      muzzle: ['muzzle_flash_hider', 'muzzle_compensator'],
+      optic: ['optic_irons', 'optic_red_dot', 'optic_holo', 'optic_acog_4x', 'optic_lpvo_6x'],
+      underbarrel: ['ub_bipod', 'ub_none'],
+      magazine: ['mag_m240_belt_100', 'mag_m240_belt_200'],
+      stock: ['stock_std'],
+      grip: ['grip_std', 'grip_rubberized'],
+    },
+    defaultAttachments: {
+      muzzle: 'muzzle_flash_hider',
+      optic: 'optic_acog_4x',
+      underbarrel: 'ub_bipod',
+      magazine: 'mag_m240_belt_100',
+      stock: 'stock_std',
+      grip: 'grip_std',
+    },
+    defaultFinish: 'matte_oxide',
+    description: 'Full-size belt-fed general-purpose machine gun with hinged railed feed cover, perforated heat shield, linked ammunition box, and heavy bipod.',
+  },
 ];
 
 export function getWeaponById(id: string): WeaponDefinition {
@@ -638,6 +729,8 @@ export function computeWeaponMetrics(config: WeaponConfiguration): ComputedWeapo
     if (slot === 'magazine') {
       if (attId === 'mag_extended') magBonus = Math.max(4, Math.round(weapon.magCapacity * 0.4));
       if (attId === 'mag_tube_ext') magBonus = 2;
+      if (attId === 'mag_rpk_drum') magBonus = 30; // 45 -> 75 rd steel drum
+      if (attId === 'mag_m240_belt_200') magBonus = 100; // 100 -> 200 rd belt box
     }
   }
 

@@ -123,6 +123,7 @@ export type WeaponCategory =
   | 'handgun'
   | 'smg'
   | 'rifle'
+  | 'lmg'
   | 'shotgun'
   | 'precision';
 
@@ -153,6 +154,28 @@ export type CaliberFamilyId =
   | 'heavy_76h'
   | 'scatter_12s'
   | 'match_30m';
+
+export type SightOpticKind =
+  | 'irons'
+  | 'micro_red_dot'
+  | 'tube_red_dot'
+  | 'holo'
+  | 'prism_4x'
+  | 'lpvo'
+  | 'sniper_scope';
+
+export interface ActiveSightMeta {
+  opticId: string;
+  sightType: SightOpticKind;
+  /** Distance in meters from camera eye to sightAnchor in 1P ADS */
+  eyeReliefM: number;
+  /** Target camera FOV in degrees when fully aimed down sights */
+  adsFov: number;
+  /** Nominal optical magnification factor (1 = unmagnified) */
+  magnification: number;
+  /** Visual reticle style rendered inside the 3D optic */
+  reticleStyle: 'irons_post' | 'dot' | 'holo_ring' | 'chevron_4x' | 'mil_crosshair';
+}
 
 export interface AttachmentOption {
   id: string;
@@ -190,9 +213,41 @@ export interface WeaponDefinition {
     bodyWidth: number;
     barrelLength: number;
     barrelRadius: number;
-    stockStyle: 'none' | 'fixed' | 'telescoping' | 'folding' | 'scar_boot' | 'precision_chassis' | 'wood_sporter';
-    magStyle: 'pistol_grip' | 'curved_smg' | 'straight_smg' | 'stanag' | 'ak_curved' | 'box_762' | 'tube' | 'dmr_box';
-    receiverStyle: 'pistol_closed' | 'pistol_open' | 'mp5' | 'mp7' | 'ump' | 'ar15' | 'ak12' | 'scar' | 'shotgun_pump' | 'shotgun_semi' | 'bolt_action';
+    stockStyle:
+      | 'none'
+      | 'fixed'
+      | 'telescoping'
+      | 'folding'
+      | 'scar_boot'
+      | 'precision_chassis'
+      | 'wood_sporter'
+      | 'rpk_clubfoot'
+      | 'm240_buttstock';
+    magStyle:
+      | 'pistol_grip'
+      | 'curved_smg'
+      | 'straight_smg'
+      | 'stanag'
+      | 'ak_curved'
+      | 'box_762'
+      | 'tube'
+      | 'dmr_box'
+      | 'rpk_45_curved'
+      | 'm240_belt_box';
+    receiverStyle:
+      | 'pistol_closed'
+      | 'pistol_open'
+      | 'mp5'
+      | 'mp7'
+      | 'ump'
+      | 'ar15'
+      | 'ak12'
+      | 'scar'
+      | 'shotgun_pump'
+      | 'shotgun_semi'
+      | 'bolt_action'
+      | 'rpk'
+      | 'm240b';
   };
   supportedSlots: AttachmentSlot[];
   compatibleAttachments: Partial<Record<AttachmentSlot, string[]>>;
@@ -309,6 +364,9 @@ export interface HudSnapshot {
   magCapacity: number;
   reloading: boolean;
   aiming: boolean;
+  adsBlend01: number;
+  activeSlot: 'primary' | 'secondary' | 'precision';
+  activeSight?: ActiveSightMeta;
   headingDeg: number;
   interactPrompt: string | null;
   interactTargetId: string | null;

@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Crosshair,
   Layers,
   RotateCcw,
   Save,
@@ -32,6 +33,7 @@ import {
   WeaponFinishId,
 } from '../types/game';
 import { GunsmithAnimMode } from '../engine/FrontlineEngine';
+import { buildActiveSightMeta } from '../engine/weapons/sightAlignment';
 
 interface GunsmithStudioOverlayProps {
   selectedWeaponId: string;
@@ -94,6 +96,14 @@ export const GunsmithStudioOverlay: React.FC<GunsmithStudioOverlayProps> = ({
   const activeConfig =
     weaponConfigs[selectedWeaponId] ?? createDefaultWeaponConfig(weaponDef);
   const metrics = computeWeaponMetrics(activeConfig);
+  const activeOptic = activeConfig.attachments.optic
+    ? ATTACHMENTS[activeConfig.attachments.optic]
+    : undefined;
+  const sightMeta = buildActiveSightMeta(
+    activeConfig.attachments.optic,
+    activeOptic?.visualStyle,
+    weaponDef.category
+  );
 
   const filteredWeapons =
     catFilter === 'all'
@@ -218,6 +228,20 @@ export const GunsmithStudioOverlay: React.FC<GunsmithStudioOverlayProps> = ({
         </div>
       )}
 
+      {animMode === 'ads_sight' && !validationMsg && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-none bg-[#101518]/88 border border-[#6ec4a7]/45 px-3.5 py-1.5 text-xs text-[#e6f4ef] flex items-center gap-2.5 whitespace-nowrap">
+          <Crosshair className="w-3.5 h-3.5 text-[#6ec4a7]" />
+          <span className="font-semibold">ADS Sight Alignment Test</span>
+          <span className="text-[#566168]" aria-hidden="true">|</span>
+          <span className="font-mono-tabular text-[#d4a84f]">
+            {activeOptic?.name ?? 'Iron Sights'}
+          </span>
+          <span className="text-[#9aa5ac] hidden sm:inline">
+            {sightMeta.magnification}x · FOV {sightMeta.adsFov}° · Relief {Math.round(sightMeta.eyeReliefM * 100)}cm
+          </span>
+        </div>
+      )}
+
       {/* Responsive Inspector Dock: Right-Side Drawer on Short Landscape, Bottom Dock on Desktop */}
       <div className="flex flex-col items-center w-full [@media(max-height:520px)]:fixed [@media(max-height:520px)]:top-14 [@media(max-height:520px)]:bottom-3 [@media(max-height:520px)]:right-3 [@media(max-height:520px)]:w-auto [@media(max-height:520px)]:flex-row [@media(max-height:520px)]:items-start">
         <button
@@ -241,7 +265,7 @@ export const GunsmithStudioOverlay: React.FC<GunsmithStudioOverlayProps> = ({
               <div className="flex items-center gap-1.5 flex-wrap" role="tablist" aria-label="Gunsmith Studio Tabs">
                 {(
                   [
-                    ['library', 'Weapon Library (15)'],
+                    ['library', `Weapon Library (${WEAPONS.length})`],
                     ['attachments', `Attachments (${weaponDef.supportedSlots.length})`],
                     ['finish', 'Finish & Wear'],
                     ['inspect', 'Explode & Preview'],
@@ -268,6 +292,18 @@ export const GunsmithStudioOverlay: React.FC<GunsmithStudioOverlayProps> = ({
               <div className="flex items-center gap-1.5 text-xs">
                 <button
                   type="button"
+                  onClick={() => onSetAnimMode(animMode === 'ads_sight' ? 'idle' : 'ads_sight')}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 border font-medium cursor-pointer ${
+                    animMode === 'ads_sight'
+                      ? 'bg-[#58b89b] text-[#111416] border-[#96e8ce]'
+                      : 'bg-[#1a2125] hover:bg-[#273138] text-[#e6e9eb] border-[#b8a98a]/25'
+                  }`}
+                >
+                  <Crosshair className="w-3.5 h-3.5" />
+                  <span>{animMode === 'ads_sight' ? 'Exit ADS Sight' : 'ADS Sight Test'}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() =>
                     onEquipToLoadout(
                       weaponDef.category === 'handgun'
@@ -284,7 +320,10 @@ export const GunsmithStudioOverlay: React.FC<GunsmithStudioOverlayProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={onResetCamera}
+                  onClick={() => {
+                    if (animMode === 'ads_sight') onSetAnimMode('idle');
+                    onResetCamera();
+                  }}
                   aria-label="Reset camera view"
                   className="p-1.5 bg-[#1a2125] hover:bg-[#273138] text-[#cbd2d6] cursor-pointer"
                 >
@@ -293,18 +332,19 @@ export const GunsmithStudioOverlay: React.FC<GunsmithStudioOverlayProps> = ({
               </div>
             </div>
 
-            {/* 1. WEAPON LIBRARY (15 Models with category filtering) */}
+            {/* 1. WEAPON LIBRARY (17 Models with category filtering) */}
             {activeTab === 'library' && (
               <div>
                 <div className="flex flex-wrap items-center gap-1.5 mb-2.5 text-xs">
                   {(
                     [
-                      ['all', 'All (15)'],
+                      ['all', `All (${WEAPONS.length})`],
                       ['handgun', 'Handguns (3)'],
                       ['smg', 'SMGs (3)'],
                       ['rifle', 'Rifles (5)'],
                       ['shotgun', 'Shotguns (2)'],
                       ['precision', 'Precision (2)'],
+                      ['lmg', 'LMGs (2)'],
                     ] as Array<[WeaponCategory | 'all', string]>
                   ).map(([cat, label]) => (
                     <button
@@ -454,6 +494,7 @@ export const GunsmithStudioOverlay: React.FC<GunsmithStudioOverlayProps> = ({
                     {(
                       [
                         ['idle', 'Static Bench'],
+                        ['ads_sight', 'ADS Sight Test'],
                         ['inspect', '360° Inspect Tilt'],
                         ['recoil', 'Action Cycle'],
                         ['reload', 'Reload Sequence'],

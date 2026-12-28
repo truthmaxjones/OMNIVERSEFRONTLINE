@@ -22,6 +22,8 @@ export interface WeaponExteriorSpec {
   gripAnchor: [number, number, number];
   /** Local left-hand support/foregrip anchor [x, y, z] in weapon frame */
   foregripAnchor: [number, number, number];
+  /** Documented magazine/ammunition seating coordinate [x, y, z] in weapon local frame */
+  magAnchor: [number, number, number];
   /** Verification status of overall/barrel public dimensions */
   dimensionsVerified: boolean;
   /** Concise public specification source label */
@@ -29,7 +31,8 @@ export interface WeaponExteriorSpec {
 }
 
 /**
- * Exterior-only dimensional proportion table for all 15 weapons in OmniVerse: FRONTLINE.
+ * Exterior-only dimensional proportion & attachment anchor table for all 17 weapons
+ * in OmniVerse: FRONTLINE (15 original roster + RPK & M240B LMG hero additions).
  * Overall and barrel lengths follow publicly published manufacturer/military exterior specs;
  * fine ergonomic radii and rail/grip visual styling proportions are modeled estimates.
  */
@@ -47,6 +50,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0,
     gripAnchor: [0, -0.056, -0.042],
     foregripAnchor: [0.014, -0.052, -0.022],
+    magAnchor: [0, -0.056, -0.056],
     dimensionsVerified: true,
     publicSource: 'SIG Sauer M17 / US Army MHS public exterior spec (8.0 in OAL, 4.7 in barrel)',
   },
@@ -63,6 +67,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0,
     gripAnchor: [0, -0.054, -0.038],
     foregripAnchor: [0.014, -0.050, -0.020],
+    magAnchor: [0, -0.054, -0.052],
     dimensionsVerified: true,
     publicSource: 'Glock 19 Gen5 public exterior spec (185 mm OAL, 102 mm barrel)',
   },
@@ -79,6 +84,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0,
     gripAnchor: [0, -0.058, -0.046],
     foregripAnchor: [0.015, -0.054, -0.024],
+    magAnchor: [0, -0.058, -0.058],
     dimensionsVerified: true,
     publicSource: 'Beretta M9 / US Military public exterior spec (217 mm OAL, 125 mm barrel)',
   },
@@ -95,6 +101,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0.205,
     gripAnchor: [0, -0.058, -0.055],
     foregripAnchor: [0, 0.008, 0.215],
+    magAnchor: [0, 0.002, 0.072],
     dimensionsVerified: true,
     publicSource: 'Heckler & Koch MP5A3 public exterior spec (680 mm OAL extended, 225 mm barrel)',
   },
@@ -111,6 +118,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0.210,
     gripAnchor: [0, -0.064, -0.020],
     foregripAnchor: [0, -0.032, 0.140],
+    magAnchor: [0, -0.054, -0.028],
     dimensionsVerified: true,
     publicSource: 'Heckler & Koch MP7A2 public exterior spec (638 mm OAL extended, 180 mm barrel)',
   },
@@ -127,6 +135,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0.225,
     gripAnchor: [0, -0.060, -0.052],
     foregripAnchor: [0, 0.006, 0.210],
+    magAnchor: [0, -0.006, 0.068],
     dimensionsVerified: true,
     publicSource: 'Heckler & Koch UMP45 public exterior spec (690 mm OAL extended, 200 mm barrel)',
   },
@@ -143,6 +152,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0.244,
     gripAnchor: [0, -0.056, -0.072],
     foregripAnchor: [0, -0.025, 0.210],
+    magAnchor: [0, -0.028, 0.062],
     dimensionsVerified: true,
     publicSource: 'US Army TM 9-1005-319-10 / Colt M4A1 public spec (838 mm OAL, 368 mm barrel)',
   },
@@ -159,6 +169,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0.245,
     gripAnchor: [0, -0.056, -0.072],
     foregripAnchor: [0, 0.012, 0.245],
+    magAnchor: [0, -0.024, 0.064],
     dimensionsVerified: true,
     publicSource: 'Heckler & Koch HK416 A5 14.5" public spec (850 mm OAL extended, 368 mm barrel)',
   },
@@ -175,6 +186,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0.245,
     gripAnchor: [0, -0.058, -0.068],
     foregripAnchor: [0, 0.010, 0.255],
+    magAnchor: [0, -0.004, 0.066],
     dimensionsVerified: true,
     publicSource: 'Kalashnikov AK-12 public exterior spec (940 mm OAL extended, 415 mm barrel)',
   },
@@ -191,6 +203,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0.245,
     gripAnchor: [0, -0.058, -0.070],
     foregripAnchor: [0, 0.008, 0.265],
+    magAnchor: [0, -0.024, 0.062],
     dimensionsVerified: true,
     publicSource: 'FN SCAR-H (Mk 17) Standard 16" public spec (965 mm OAL extended, 406 mm barrel)',
   },
@@ -207,6 +220,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0.250,
     gripAnchor: [0, -0.056, -0.072],
     foregripAnchor: [0, 0.010, 0.275],
+    magAnchor: [0, -0.024, 0.064],
     dimensionsVerified: true,
     publicSource: 'USMC M27 IAR (HK416 16.5") public spec (940 mm OAL extended, 419 mm barrel)',
   },
@@ -223,6 +237,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0.325,
     gripAnchor: [0, -0.046, -0.105],
     foregripAnchor: [0, -0.008, 0.255],
+    magAnchor: [0, 0.013, 0.250],
     dimensionsVerified: true,
     publicSource: 'Mossberg 500 Tactical 20" public spec (1003 mm OAL, 508 mm barrel)',
   },
@@ -239,6 +254,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0.315,
     gripAnchor: [0, -0.060, -0.088],
     foregripAnchor: [0, -0.004, 0.265],
+    magAnchor: [0, 0.013, 0.260],
     dimensionsVerified: true,
     publicSource: 'Benelli M4 / USMC M1014 public spec (1010 mm OAL extended, 470 mm barrel)',
   },
@@ -255,6 +271,7 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0.285,
     gripAnchor: [0, -0.056, -0.082],
     foregripAnchor: [0, 0.010, 0.285],
+    magAnchor: [0, -0.024, 0.068],
     dimensionsVerified: true,
     publicSource: 'US Army M110 SASS (KAC SR-25) public spec (1029 mm OAL, 508 mm barrel)',
   },
@@ -271,8 +288,43 @@ export const WEAPON_EXTERIOR_SPECS: Record<string, WeaponExteriorSpec> = {
     stockLengthM: 0.340,
     gripAnchor: [0, -0.048, -0.095],
     foregripAnchor: [0, -0.012, 0.265],
+    magAnchor: [0, -0.016, 0.056],
     dimensionsVerified: true,
     publicSource: 'USMC M40A5 (McMillan A4 / 24" match barrel) public spec (1124 mm OAL, 610 mm barrel)',
+  },
+  rpk: {
+    id: 'rpk',
+    name: 'RPK',
+    category: 'lmg',
+    overallLengthM: 1.040,
+    barrelLengthM: 0.590,
+    receiverWidthM: 0.042,
+    receiverHeightM: 0.082,
+    receiverLengthM: 0.258,
+    handguardLengthM: 0.210,
+    stockLengthM: 0.255,
+    gripAnchor: [0, -0.058, -0.072],
+    foregripAnchor: [0, 0.008, 0.255],
+    magAnchor: [0, -0.004, 0.068],
+    dimensionsVerified: true,
+    publicSource: 'RPK (Ruchnoy Pulemyot Kalashnikova) public exterior spec (1040 mm OAL, 590 mm heavy barrel)',
+  },
+  m240b: {
+    id: 'm240b',
+    name: 'M240B',
+    category: 'lmg',
+    overallLengthM: 1.245,
+    barrelLengthM: 0.551,
+    receiverWidthM: 0.078,
+    receiverHeightM: 0.118,
+    receiverLengthM: 0.440,
+    handguardLengthM: 0.285,
+    stockLengthM: 0.265,
+    gripAnchor: [0, -0.062, -0.145],
+    foregripAnchor: [0, -0.002, 0.265],
+    magAnchor: [0.058, -0.052, 0.058],
+    dimensionsVerified: true,
+    publicSource: 'US Army TM 9-1005-313-10 / FN M240B public exterior spec (1245 mm OAL, 551 mm barrel)',
   },
 };
 

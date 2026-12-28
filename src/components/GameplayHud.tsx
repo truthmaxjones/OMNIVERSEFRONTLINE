@@ -144,13 +144,18 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
     return dirs[Math.round(deg / 45) % 8];
   };
 
+  const activeSlot = hud.activeSlot ?? loadout.activeSlot;
+  const adsBlend = hud.adsBlend01 ?? (hud.aiming ? 1 : 0);
+  const inFirstPersonAds = hud.perspective === 'first_person' && adsBlend > 0.72;
+  const isMagnifiedScopeAds = inFirstPersonAds && (hud.activeSight?.magnification ?? 1) >= 4;
+
   const handleCycleTouchWeapon = () => {
     const slots: Array<'primary' | 'secondary' | 'precision'> = [
       'primary',
       'secondary',
       'precision',
     ];
-    const next = slots[(slots.indexOf(loadout.activeSlot) + 1) % slots.length];
+    const next = slots[(slots.indexOf(activeSlot) + 1) % slots.length];
     onSwitchWeaponSlot(next);
   };
 
@@ -196,8 +201,20 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
         />
       )}
 
-      {/* Center Precision Dynamic Reticle (Exact 50%/50% Gaze Anchor) */}
-      {!paused && !victoryOperation && (
+      {/* Subtle Magnified Optic Peripheral Vignette (Only >=4x Scopes in 1P ADS; 3D reticle stays crisp!) */}
+      {isMagnifiedScopeAds && !paused && !victoryOperation && (
+        <div
+          className="fixed inset-0 pointer-events-none transition-opacity duration-150"
+          aria-hidden="true"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(0,0,0,0) 27%, rgba(5,8,10,0.42) 42%, rgba(4,6,8,0.88) 64%, rgba(3,5,7,0.96) 100%)',
+          }}
+        />
+      )}
+
+      {/* Center Precision Dynamic Reticle (Hidden during true 1P 3D ADS so player aims directly through weapon optic/irons!) */}
+      {!paused && !victoryOperation && !inFirstPersonAds && (
         <div
           className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
           aria-hidden="true"
@@ -627,7 +644,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
                   onSwitchWeaponSlot(slot);
                 }}
                 className={`px-2 py-0.5 border cursor-pointer ${
-                  loadout.activeSlot === slot
+                  activeSlot === slot
                     ? 'bg-[#c9963b] text-[#111416] border-[#e6be6c] font-semibold'
                     : 'bg-[#171e22] text-[#a9b3ba] border-[#b8a98a]/20'
                 }`}

@@ -10,7 +10,9 @@ export type WeaponReloadStyle =
   | 'shotgun_pump'
   | 'shotgun_auto'
   | 'precision_bolt'
-  | 'precision_dmr';
+  | 'precision_dmr'
+  | 'lmg_mag'
+  | 'lmg_belt';
 
 export interface FpHandUpdateInput {
   weapon: BuiltWeaponRig | null;
@@ -274,6 +276,70 @@ export class FpHandRig {
         ox = -0.02;
         oy = -0.055 + Math.abs(shellWave) * 0.035;
         oz = (magZ - _vFore.z) * (p < 0.8 ? 0.85 : (1 - p) * 4.0);
+      } else if (input.reloadStyle === 'lmg_belt') {
+        // Belt-fed GPMG (M240B): lift hinged top feed cover -> detach spent box -> seat fresh belt pouch & drape linked brass -> slam cover shut -> return to handguard
+        if (p < 0.22) {
+          // Reach up over receiver top to lift hinged feed cover
+          const u = p / 0.22;
+          ox = -0.01 * u;
+          oy = (0.095 - _vFore.y) * u;
+          oz = (-0.06 - _vFore.z) * u;
+        } else if (p < 0.40) {
+          // Drop down to under-receiver ammo box & detach
+          const u = (p - 0.22) / 0.18;
+          ox = -0.035 * u;
+          oy = (0.095 - _vFore.y) * (1 - u) + (magY - 0.04 - _vFore.y) * u;
+          oz = (-0.06 - _vFore.z) * (1 - u) + (magZ - _vFore.z) * u;
+        } else if (p < 0.56) {
+          // Pull fresh belt pouch from rig
+          const u = (p - 0.40) / 0.16;
+          ox = -0.055 * Math.sin(u * Math.PI);
+          oy = magY - 0.04 - _vFore.y - 0.12 * Math.sin(u * Math.PI);
+          oz = magZ - _vFore.z + 0.05 * Math.sin(u * Math.PI);
+        } else if (p < 0.72) {
+          // Seat fresh ammo box and sweep brass belt across left feed tray
+          const u = (p - 0.56) / 0.16;
+          ox = -0.035 * (1 - u * 0.65);
+          oy = (magY - 0.04 - _vFore.y) * (1 - u) + (0.055 - _vFore.y) * u;
+          oz = (magZ - _vFore.z) * (1 - u * 0.25);
+        } else if (p < 0.88) {
+          // Slam hinged top feed cover shut from above
+          const u = (p - 0.72) / 0.16;
+          ox = -0.01 * (1 - u);
+          oy = (0.095 - _vFore.y) * (1 - u * 0.85);
+          oz = (-0.06 - _vFore.z) * (1 - u * 0.5);
+        } else {
+          // Return smoothly to heavy handguard foregrip
+          const u = (p - 0.88) / 0.12;
+          ox = -0.015 * (1 - u);
+          oy = 0.018 * (1 - u);
+          oz = (-0.06 - _vFore.z) * 0.5 * (1 - u);
+        }
+      } else if (input.reloadStyle === 'lmg_mag') {
+        // RPK heavy curved 45-rd / 75-rd drum rock-and-lock choreography
+        if (p < 0.36) {
+          const u = p / 0.36;
+          ox = -0.018 * u;
+          oy = (magY - 0.025 - _vFore.y) * u;
+          oz = (magZ - _vFore.z) * u;
+        } else if (p < 0.56) {
+          const u = (p - 0.36) / 0.20;
+          ox = -0.052 * Math.sin(u * Math.PI);
+          oy = magY - 0.025 - _vFore.y - 0.125 * Math.sin(u * Math.PI);
+          oz = magZ - _vFore.z + 0.065 * Math.sin(u * Math.PI);
+        } else if (p < 0.76) {
+          const u = (p - 0.56) / 0.20;
+          ox = -0.015 * (1 - u * 0.4);
+          oy = (magY - 0.025 - _vFore.y) * (1 - u * 0.42);
+          oz = (magZ - _vFore.z) * 0.92;
+        } else {
+          // Reach under/across to cycle AK/RPK charging handle and return
+          const u = (p - 0.76) / 0.24;
+          const arc = Math.sin(u * Math.PI);
+          ox = 0.032 * arc;
+          oy = 0.022 * arc;
+          oz = (magZ - _vFore.z) * (1 - u);
+        }
       } else if (p < 0.35) {
         // Move to magazine well & detach
         const u = p / 0.35;

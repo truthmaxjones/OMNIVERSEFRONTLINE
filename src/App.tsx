@@ -44,6 +44,9 @@ const INITIAL_HUD: HudSnapshot = {
   magCapacity: 30,
   reloading: false,
   aiming: false,
+  adsBlend01: 0,
+  activeSlot: 'primary',
+  activeSight: undefined,
   headingDeg: 180,
   interactPrompt: null,
   interactTargetId: null,
@@ -95,6 +98,8 @@ export default function App() {
   const [workshopAnim, setWorkshopAnim] = useState<CharacterAnimPreset>('idle');
   const [workshopAnimPaused, setWorkshopAnimPaused] = useState(false);
   const [workshopAnimScrub01, setWorkshopAnimScrub01] = useState<number | null>(null);
+  const [workshopAnimSpeed, setWorkshopAnimSpeed] = useState<number>(1);
+  const [workshopAnimLoop, setWorkshopAnimLoop] = useState<boolean>(true);
   const [workshopWeaponId, setWorkshopWeaponId] = useState<string>('m4a1');
   const [workshopLighting, setWorkshopLighting] = useState<WorkshopLightingPreset>('studio_neutral');
   const [skeletonVisible, setSkeletonVisible] = useState(false);
@@ -500,6 +505,8 @@ export default function App() {
           animPreset={workshopAnim}
           animPaused={workshopAnimPaused}
           animScrub01={workshopAnimScrub01}
+          animSpeed={workshopAnimSpeed}
+          animLoop={workshopAnimLoop}
           workshopWeaponId={workshopWeaponId}
           lighting={workshopLighting}
           skeletonVisible={skeletonVisible}
@@ -524,6 +531,15 @@ export default function App() {
             setWorkshopAnimScrub01(phase01);
             engineRef.current?.setWorkshopControls({ animScrub01: phase01 });
           }}
+          onSelectAnimSpeed={(speed) => {
+            setWorkshopAnimSpeed(speed);
+            engineRef.current?.setWorkshopControls({ animSpeed: speed });
+          }}
+          onToggleAnimLoop={() => {
+            const next = !workshopAnimLoop;
+            setWorkshopAnimLoop(next);
+            engineRef.current?.setWorkshopControls({ animLoop: next });
+          }}
           onSelectWorkshopWeapon={(wid) => {
             setWorkshopWeaponId(wid);
             engineRef.current?.setWorkshopControls({ weaponId: wid });
@@ -546,7 +562,14 @@ export default function App() {
           onExit={() => {
             setWorkshopAnimPaused(false);
             setWorkshopAnimScrub01(null);
-            engineRef.current?.setWorkshopControls({ animPaused: false, animScrub01: null });
+            setWorkshopAnimSpeed(1);
+            setWorkshopAnimLoop(true);
+            engineRef.current?.setWorkshopControls({
+              animPaused: false,
+              animScrub01: null,
+              animSpeed: 1,
+              animLoop: true,
+            });
             setScreen(returnScreen);
           }}
         />

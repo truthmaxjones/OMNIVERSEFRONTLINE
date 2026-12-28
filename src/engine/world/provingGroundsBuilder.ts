@@ -835,7 +835,7 @@ export function buildProvingGroundsWorld(
     wallMat: brickMat,
     wallSurface: 'brick',
     signTitle: 'GUNSMITH STUDIO',
-    signSub: '15 MODULAR PLATFORMS · ARMORY',
+    signSub: '17 MODULAR PLATFORMS · ARMORY',
     signAccent: '#e0a548',
     populateInterior: (ig) => {
       // Heavy timber & steel gunsmith workbench
