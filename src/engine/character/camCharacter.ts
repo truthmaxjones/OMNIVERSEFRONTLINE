@@ -12,7 +12,13 @@ import {
   createUsFlagPatchTexture,
   TextureQualityTier,
 } from '../materials/heroTextures';
-import { CAM_ANATOMY, sculptCamHeadPoint } from './camAnatomy';
+import {
+  buildCamHeadMorphAttributes,
+  CAM_ANATOMY,
+  CAM_FACIAL_MORPH_NAMES,
+  CamFacialMorphName,
+  sculptCamHeadPoint,
+} from './camAnatomy';
 import {
   applyArmTwoBoneIK,
   createSkinnedAnatomicalLoft,
@@ -21,30 +27,45 @@ import {
   HumanoidSkeletonRig,
 } from './humanoidRig';
 import { WeaponReloadStyle } from '../weapons/fpHandRig';
+import {
+  computeDesiredThirdPersonWeaponPose,
+  solveThirdPersonWeaponMountQuaternion,
+} from '../weapons/thirdPersonAlignment';
 import { WeaponCategory } from '../../types/game';
 
 /**
  * Creates a smooth sculpted organic human head BufferGeometry using
- * anatomical displacement (skull dome, temples, supraorbital brow, recessed eye sockets,
- * cheekbones, straight nose + nostrils, lip contours, jawline, chin).
+ * anatomical displacement + genuine Three.js morph targets (blink, brow furrow/raise,
+ * jaw open, smile, grimace) for scalable facial animation.
  */
 function buildSculptedHeadGeometry(segW = 48, segH = 38): THREE.BufferGeometry {
   const geo = new THREE.SphereGeometry(1, segW, segH);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const uv = geo.attributes.uv as THREE.BufferAttribute;
+  const unitNormals = new Float32Array(pos.count * 3);
+  const basePositions = new Float32Array(pos.count * 3);
 
   for (let i = 0; i < pos.count; i++) {
     const nx = pos.getX(i);
     const ny = pos.getY(i);
     const nz = pos.getZ(i);
+    unitNormals[i * 3] = nx;
+    unitNormals[i * 3 + 1] = ny;
+    unitNormals[i * 3 + 2] = nz;
+
     const p = sculptCamHeadPoint(nx, ny, nz);
     pos.setXYZ(i, p.x, p.y, p.z);
+    basePositions[i * 3] = p.x;
+    basePositions[i * 3 + 1] = p.y;
+    basePositions[i * 3 + 2] = p.z;
 
     // Remap UV so front face (+Z) is cleanly centered at u = 0.5, crown at v = 0, chin at v = 1
     const u = 0.5 + Math.atan2(nx, nz) / (Math.PI * 2);
     const v = 0.5 - Math.asin(Math.max(-1, Math.min(1, ny))) / Math.PI;
     uv.setXY(i, u, 1 - v);
   }
+  geo.morphAttributes.position = buildCamHeadMorphAttributes(unitNormals, basePositions);
+  geo.morphTargetsRelative = false;
   geo.computeVertexNormals();
   return geo;
 }
@@ -111,7 +132,8 @@ function buildAnatomicalLoft(
 }
 
 /**
- * Creates a gently curved, tapered hair-card strip (pivot at top root, hanging along -Y, curving +Z outward).
+ * Creates a gently curved, tapered hair-card strip (pivot at top root, hanging along -Y,
+ * curving naturally to hug the sculpted cheek/jaw contour without looking flat or spiky).
  */
 function buildCurvedHairCardGeometry(): THREE.BufferGeometry {
   const geo = new THREE.PlaneGeometry(1, 1, 2, 4);
@@ -120,11 +142,10 @@ function buildCurvedHairCardGeometry(): THREE.BufferGeometry {
     const x = pos.getX(i); // -0.5 .. 0.5
     const y = pos.getY(i); // -0.5 .. 0.5
     const t = 0.5 - y; // 0 at root, 1 at tip
-    // Shift pivot to root (y = 0 -> -1)
     const ny = -t;
-    // Slight natural outward-then-inward beard curl + transverse dome so card never looks razor-flat
-    const curlZ = Math.sin(t * Math.PI) * 0.16 - x * x * 0.28;
-    const taperX = x * (1.0 - t * 0.24);
+    // Gentle convex bow that hugs cheek/chin then curls softly inward at the tip
+    const curlZ = Math.sin(t * Math.PI) * 0.14 - t * t * 0.10 - x * x * 0.24;
+    const taperX = x * (1.0 - t * 0.30);
     pos.setXYZ(i, taperX, ny, curlZ);
   }
   geo.computeVertexNormals();
@@ -136,6 +157,12 @@ function buildCurvedHairCardGeometry(): THREE.BufferGeometry {
  * radial iris stroma fibers, dark pupil, and subtle corneal catchlight ring).
  */
 function createIrisTexture(): THREE.CanvasTexture {
+  if (typeof document === 'undefined') {
+    const tex = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex as unknown as THREE.CanvasTexture;
+  }
   const size = 256;
   const c = document.createElement('canvas');
   c.width = size;
@@ -253,47 +280,47 @@ function buildSapiPlateGeometry(w: number, h: number, depth: number): THREE.Extr
 
 /**
  * Creates contoured beveled black rectangular eyeglasses frame (single continuous front frame
- * with carved optical lens openings, matching Cam Jones's uploaded portrait).
+ * with crisp optical lens openings, slim bridge, and comfortable clearance over cheekbones/beard).
  */
 function buildGlassesFrameGeometry(): THREE.ExtrudeGeometry {
   const s = new THREE.Shape();
-  // Outer silhouette spanning both lenses & bridge
-  s.moveTo(-0.068, 0.018);
-  s.quadraticCurveTo(-0.038, 0.022, -0.012, 0.015);
-  s.lineTo(0.012, 0.015);
-  s.quadraticCurveTo(0.038, 0.022, 0.068, 0.018);
-  s.quadraticCurveTo(0.072, 0.016, 0.070, 0.002);
-  s.quadraticCurveTo(0.066, -0.018, 0.044, -0.020);
-  s.quadraticCurveTo(0.018, -0.020, 0.012, -0.002);
-  s.quadraticCurveTo(0.008, 0.007, 0.0, 0.007);
-  s.quadraticCurveTo(-0.008, 0.007, -0.012, -0.002);
-  s.quadraticCurveTo(-0.018, -0.020, -0.044, -0.020);
-  s.quadraticCurveTo(-0.066, -0.018, -0.070, 0.002);
-  s.quadraticCurveTo(-0.072, 0.016, -0.068, 0.018);
+  // Clean rectangular silhouette matching Cam Jones's portrait
+  s.moveTo(-0.068, 0.0175);
+  s.quadraticCurveTo(-0.038, 0.0205, -0.011, 0.0145);
+  s.lineTo(0.011, 0.0145);
+  s.quadraticCurveTo(0.038, 0.0205, 0.068, 0.0175);
+  s.quadraticCurveTo(0.071, 0.0155, 0.0695, 0.002);
+  s.quadraticCurveTo(0.0655, -0.0165, 0.043, -0.0182);
+  s.quadraticCurveTo(0.017, -0.0182, 0.0115, -0.0015);
+  s.quadraticCurveTo(0.0075, 0.0068, 0.0, 0.0068);
+  s.quadraticCurveTo(-0.0075, 0.0068, -0.0115, -0.0015);
+  s.quadraticCurveTo(-0.017, -0.0182, -0.043, -0.0182);
+  s.quadraticCurveTo(-0.0655, -0.0165, -0.0695, 0.002);
+  s.quadraticCurveTo(-0.071, 0.0155, -0.068, 0.0175);
 
-  // Carve left & right rounded-rectangular optical lens apertures (bolder matte-black rim profile)
+  // Larger clear optical apertures so eyes and iris catchlights remain 100% unobstructed
   for (const side of [-1, 1]) {
-    const cx = side * 0.039;
-    const hw = 0.0192;
-    const hh = 0.0122;
+    const cx = side * 0.0385;
+    const hw = 0.0218;
+    const hh = 0.0132;
     const hole = new THREE.Path();
-    hole.moveTo(cx - hw + 0.005, hh);
-    hole.lineTo(cx + hw - 0.005, hh);
-    hole.quadraticCurveTo(cx + hw, hh, cx + hw, hh - 0.005);
-    hole.lineTo(cx + hw, -hh + 0.005);
-    hole.quadraticCurveTo(cx + hw, -hh, cx + hw - 0.005, -hh);
-    hole.lineTo(cx - hw + 0.005, -hh);
-    hole.quadraticCurveTo(cx - hw, -hh, cx - hw, -hh + 0.005);
-    hole.lineTo(cx - hw, hh - 0.005);
-    hole.quadraticCurveTo(cx - hw, hh, cx - hw + 0.005, hh);
+    hole.moveTo(cx - hw + 0.0045, hh);
+    hole.lineTo(cx + hw - 0.0045, hh);
+    hole.quadraticCurveTo(cx + hw, hh, cx + hw, hh - 0.0045);
+    hole.lineTo(cx + hw, -hh + 0.0045);
+    hole.quadraticCurveTo(cx + hw, -hh, cx + hw - 0.0045, -hh);
+    hole.lineTo(cx - hw + 0.0045, -hh);
+    hole.quadraticCurveTo(cx - hw, -hh, cx - hw, -hh + 0.0045);
+    hole.lineTo(cx - hw, hh - 0.0045);
+    hole.quadraticCurveTo(cx - hw, hh, cx - hw + 0.0045, hh);
     s.holes.push(hole);
   }
 
   const geo = new THREE.ExtrudeGeometry(s, {
-    depth: 0.0062,
+    depth: 0.0048,
     bevelEnabled: true,
-    bevelThickness: 0.0014,
-    bevelSize: 0.0011,
+    bevelThickness: 0.0011,
+    bevelSize: 0.0009,
     bevelSegments: 2,
     curveSegments: 10,
   });
@@ -367,6 +394,10 @@ export interface CamRigAnimationInput {
   gazePitch?: number;
   /** Optional world-space weapon foregrip/handguard anchor for 2-bone left-arm IK */
   leftHandIkTargetWorld?: THREE.Vector3 | null;
+  /** Optional live foregrip anchor Object3D (read AFTER parent-space weaponMount solve for zero 1-frame lag) */
+  foregripAnchorObj?: THREE.Object3D | null;
+  /** Equipped weapon ID for per-weapon 3P grip alignment */
+  weaponId?: string;
   /** Optional synchronized reload state from WeaponActionStateMachine */
   reloadProgress01?: number;
   leftHandReloadBlend01?: number;
@@ -420,17 +451,20 @@ export class CamJonesCharacter {
   private readonly kneeR = new THREE.Bone();
   private readonly ankleR = new THREE.Bone();
 
-  // Reusable scratch vectors for zero-GC runtime IK
+  // Reusable scratch vectors/quaternions for zero-GC runtime IK & 3P weapon alignment
   private readonly ikPoleLWorld = new THREE.Vector3();
   private readonly ikTargetWorld = new THREE.Vector3();
-  private readonly reloadMagTargetWorld = new THREE.Vector3();
   private readonly characterRightW = new THREE.Vector3();
   private readonly characterForwardW = new THREE.Vector3();
   private readonly characterUpW = new THREE.Vector3(0, 1, 0);
+  private readonly charRootWorldQ = new THREE.Quaternion();
+  private readonly handRWorldQ = new THREE.Quaternion();
+  private readonly targetMountLocalQ = new THREE.Quaternion();
   private readonly torsoSkinnedMesh: THREE.SkinnedMesh;
   private readonly skinnedLimbMeshes: THREE.SkinnedMesh[] = [];
 
-  // Facial parts for expression, eye movement & natural blinking
+  // Facial parts & head mesh with genuine Three.js morph targets
+  public readonly headMesh: THREE.Mesh;
   private readonly eyeL = new THREE.Group();
   private readonly eyeR = new THREE.Group();
   private readonly eyelidL = new THREE.Group();
@@ -438,6 +472,7 @@ export class CamJonesCharacter {
   private readonly browL = new THREE.Group();
   private readonly browR = new THREE.Group();
   private readonly mouthGroup = new THREE.Group();
+  private readonly beardLowerJawGroup = new THREE.Group();
 
   // Customizable visual groups & materials
   private readonly glassesGroup = new THREE.Group();
@@ -464,10 +499,20 @@ export class CamJonesCharacter {
 
   private appearance: CamAppearance;
   private qualityTier: TextureQualityTier;
+  private facialDetailTier: TextureQualityTier;
   private gaitPhase = 0;
   private elapsed = 0;
   private blinkTimer = 2.6;
   private blinkAmount = 0;
+  private targetMorphWeights: Record<CamFacialMorphName, number> = {
+    blinkL: 0,
+    blinkR: 0,
+    browFurrow: 0.35,
+    browRaise: 0,
+    jawOpen: 0,
+    smile: 0,
+    grimace: 0,
+  };
 
   // Smoothed pose parameters to guarantee zero snapping
   private posePelvisY: number = CAM_ANATOMY.pelvisY;
@@ -476,6 +521,7 @@ export class CamJonesCharacter {
   private poseSpineYaw = 0;
   private poseHeadPitch = 0;
   private poseHeadYaw = 0;
+  private mountInitialized = false;
 
   constructor(
     initialAppearance: CamAppearance,
@@ -484,6 +530,7 @@ export class CamJonesCharacter {
   ) {
     this.appearance = { ...initialAppearance };
     this.qualityTier = qualityTier;
+    this.facialDetailTier = qualityTier;
     this.root.name = 'CamJonesRoot';
 
     const maxAniso = isSoftwareGl ? 2 : 4;
@@ -525,28 +572,28 @@ export class CamJonesCharacter {
       new THREE.MeshPhysicalMaterial({
         map: skinBundle.albedoMap,
         normalMap: skinBundle.normalMap,
-        normalScale: new THREE.Vector2(0.55, 0.55),
+        normalScale: new THREE.Vector2(0.62, 0.62),
         roughnessMap: skinBundle.roughnessMap,
-        roughness: 0.72,
+        roughness: 0.78,
         metalness: 0.0,
-        clearcoat: 0.1,
-        clearcoatRoughness: 0.52,
-        sheen: 0.18,
-        sheenRoughness: 0.78,
+        clearcoat: 0.04,
+        clearcoatRoughness: 0.65,
+        sheen: 0.14,
+        sheenRoughness: 0.82,
         sheenColor: new THREE.Color(0xe6a88a),
         color: 0xffffff,
       })
     );
     applySkinSubsurfaceShader(this.skinMat);
 
-    // Subtle dark-auburn under-layer that hugs the jaw beneath hair cards
+    // Sculpted dark-auburn under-layer that hugs the cheek/jaw contour beneath hair cards
     this.beardBaseMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: beardBundle.albedoMap,
         normalMap: beardBundle.normalMap,
-        normalScale: new THREE.Vector2(1.1, 1.1),
-        color: 0x996548,
-        roughness: 0.88,
+        normalScale: new THREE.Vector2(1.25, 1.25),
+        color: 0x8a5134,
+        roughness: 0.86,
         metalness: 0.02,
       })
     );
@@ -557,11 +604,11 @@ export class CamJonesCharacter {
         map: beardBundle.albedoMap,
         alphaMap: beardBundle.alphaMap,
         normalMap: beardBundle.normalMap,
-        normalScale: new THREE.Vector2(1.4, 1.4),
-        alphaTest: 0.34,
+        normalScale: new THREE.Vector2(1.45, 1.45),
+        alphaTest: 0.30,
         side: THREE.DoubleSide,
-        roughness: 0.74,
-        metalness: 0.04,
+        roughness: 0.76,
+        metalness: 0.03,
       })
     );
 
@@ -676,13 +723,14 @@ export class CamJonesCharacter {
 
     const lensMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x1d2b3a,
-        roughness: 0.06,
-        metalness: 0.04,
-        clearcoat: 0.85,
-        clearcoatRoughness: 0.08,
+        color: 0xdcebf5,
+        roughness: 0.04,
+        metalness: 0.02,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.05,
+        reflectivity: 0.75,
         transparent: true,
-        opacity: isSoftwareGl ? 0.16 : 0.14,
+        opacity: isSoftwareGl ? 0.11 : 0.10,
         depthWrite: false,
       })
     );
@@ -1038,31 +1086,33 @@ export class CamJonesCharacter {
     shirtCollar.position.set(0, 0.258, 0.002);
     this.chest.add(shirtCollar);
 
-    // High-resolution anatomically sculpted human head mesh (ZERO box nose/brow!)
-    const headSegs = qualityTier === 'low' ? 32 : 48;
+    // High-resolution anatomically sculpted human head mesh with genuine Three.js morph targets
+    const headSegs = qualityTier === 'low' ? 34 : 50;
     const headGeo = this.trackGeo(buildSculptedHeadGeometry(headSegs, Math.round(headSegs * 0.8)));
-    const headMesh = new THREE.Mesh(headGeo, this.skinMat);
-    this.head.add(headMesh);
+    this.headMesh = new THREE.Mesh(headGeo, this.skinMat);
+    this.headMesh.name = 'CamHeadMesh';
+    this.headMesh.updateMorphTargets();
+    this.head.add(this.headMesh);
 
-    // Sculpted helix/pinna Ears angled naturally against head
+    // Sculpted helix/pinna Ears seated naturally at cranial sides
     const earGeo = this.trackGeo(buildSculptedEarGeometry());
     for (const side of [-1, 1]) {
       const ear = new THREE.Mesh(earGeo, this.skinMat);
-      ear.position.set(side * 0.082, 0.095, -0.008);
-      ear.rotation.y = side * 0.38;
+      ear.position.set(side * 0.084, 0.095, -0.008);
+      ear.rotation.y = side * 0.36;
       ear.rotation.z = side * -0.08;
       ear.scale.set(side, 1, 1);
       this.head.add(ear);
     }
 
-    // --- 7. REALISTIC CORNEAL EYES, CURVED EYELIDS & HAIR-CARD EYEBROWS ---
+    // --- 7. REALISTIC CORNEAL EYES, CURVED EYELIDS & SURFACE-SEATED EYEBROWS ---
     const eyeMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
         map: irisTex,
-        roughness: 0.05,
+        roughness: 0.04,
         metalness: 0.0,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.03,
+        clearcoatRoughness: 0.025,
       })
     );
 
@@ -1070,44 +1120,84 @@ export class CamJonesCharacter {
     // Rotate sphere UV so front iris faces +Z
     eyeGeo.rotateY(-Math.PI / 2);
 
+    const lashRimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x3b2318, roughness: 0.82, metalness: 0.0 })
+    );
+
     const buildEye = (group: THREE.Group, lidGroup: THREE.Group, xPos: number) => {
       // Positioned cleanly inside sculpted recessed orbital sockets (IPD = 64mm -> ±0.032m)
-      group.position.set(xPos, CAM_ANATOMY.eyeYInHeadM, 0.084);
+      const eyeZ = 0.0855;
+      group.position.set(xPos, CAM_ANATOMY.eyeYInHeadM, eyeZ);
       const ball = new THREE.Mesh(eyeGeo, eyeMat);
       group.add(ball);
       this.head.add(group);
 
-      // Curved anatomical upper eyelid shell wrapping smoothly over eyeball
-      lidGroup.position.set(xPos, CAM_ANATOMY.eyeYInHeadM, 0.084);
+      // Curved anatomical upper eyelid shell + subtle upper lash shadow rim
+      lidGroup.position.set(xPos, CAM_ANATOMY.eyeYInHeadM, eyeZ);
       const upperLid = new THREE.Mesh(
-        this.trackGeo(new THREE.SphereGeometry(0.0144, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.44)),
+        this.trackGeo(new THREE.SphereGeometry(0.0143, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48)),
         this.skinMat
       );
-      upperLid.rotation.x = -0.35;
-      lidGroup.add(upperLid);
+      upperLid.rotation.x = -0.18;
+      const lashLine = new THREE.Mesh(
+        this.trackGeo(new THREE.TorusGeometry(0.0138, 0.0010, 6, 14, Math.PI * 0.72)),
+        lashRimMat
+      );
+      lashLine.rotation.set(0.14, 0, Math.PI * 0.14);
+      lashLine.position.set(0, 0.0016, 0.0032);
+      lidGroup.add(upperLid, lashLine);
       this.head.add(lidGroup);
 
-      // Subtle lower eyelid rim
+      // Subtle lower eyelid rim with slight wetline contour
       const lowerLid = new THREE.Mesh(
-        this.trackGeo(new THREE.SphereGeometry(0.0141, 14, 8, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.32)),
+        this.trackGeo(new THREE.SphereGeometry(0.0140, 14, 8, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.30)),
         this.skinMat
       );
-      lowerLid.position.set(xPos, CAM_ANATOMY.eyeYInHeadM, 0.084);
+      lowerLid.position.set(xPos, CAM_ANATOMY.eyeYInHeadM, eyeZ);
       this.head.add(lowerLid);
     };
     buildEye(this.eyeL, this.eyelidL, CAM_ANATOMY.interpupillaryDistM * 0.5);
     buildEye(this.eyeR, this.eyelidR, -CAM_ANATOMY.interpupillaryDistM * 0.5);
 
-    // Expressive Sculpted Auburn Eyebrows (layered feathered hair cards following brow ridge)
+    // Expressive Sculpted Auburn Eyebrows — positioned directly off sculpted brow-ridge surface
+    // so eyebrows sit cleanly proud of forehead skin (never swallowed by brow mesh!)
+    const browCardMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x6b3a1f,
+        map: beardBundle.albedoMap,
+        alphaMap: beardBundle.alphaMap,
+        normalMap: beardBundle.normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        alphaTest: 0.24,
+        side: THREE.DoubleSide,
+        roughness: 0.86,
+        metalness: 0.0,
+      })
+    );
     const cardGeo = this.trackGeo(buildCurvedHairCardGeometry());
     const buildBrow = (group: THREE.Group, side: 1 | -1) => {
-      group.position.set(side * 0.032, 0.126, 0.094);
-      for (let i = 0; i < 6; i++) {
-        const t = i / 5; // inner to outer brow
-        const card = new THREE.Mesh(cardGeo, this.beardCardMat);
-        card.scale.set(0.011, 0.0085, 0.005);
-        card.position.set(side * (-0.016 + t * 0.034), Math.sin(t * Math.PI) * 0.0035, -t * 0.007);
-        card.rotation.set(0.25, side * -0.22 * t, side * (0.14 - t * 0.28));
+      // Sample center anchor on the supraorbital brow ridge
+      const midDir = new THREE.Vector3(side * 0.31, 0.19, 0.93).normalize();
+      const midPt = sculptCamHeadPoint(midDir.x, midDir.y, midDir.z);
+      group.position.set(midPt.x, midPt.y + 0.0012, midPt.z + 0.0032);
+
+      for (let i = 0; i < 9; i++) {
+        const t = i / 8; // 0 = inner glabella, 1 = outer temporal arch
+        const dir = new THREE.Vector3(
+          side * (0.13 + t * 0.36),
+          0.175 + Math.sin(t * Math.PI) * 0.032 - t * 0.014,
+          0.96 - t * 0.12
+        ).normalize();
+        const surfPt = sculptCamHeadPoint(dir.x, dir.y, dir.z);
+
+        const card = new THREE.Mesh(cardGeo, browCardMat);
+        card.scale.set(0.0128 - t * 0.0028, 0.0102 - t * 0.0022, 0.0055);
+        card.position.set(
+          surfPt.x - midPt.x,
+          surfPt.y - midPt.y + 0.0024,
+          surfPt.z - midPt.z + 0.0012
+        );
+        card.rotation.set(0.16, side * (-0.12 - t * 0.34), side * (0.18 - t * 0.32));
         group.add(card);
       }
       this.head.add(group);
@@ -1118,56 +1208,56 @@ export class CamJonesCharacter {
     // Natural closed mouth tucked cleanly beneath Cam's overhanging auburn mustache
     const lipMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x9c6558,
+        color: 0x9c6457,
         normalMap: skinBundle.normalMap,
         normalScale: new THREE.Vector2(0.35, 0.35),
-        roughness: 0.56,
+        roughness: 0.58,
         metalness: 0.0,
       })
     );
     const mouthLineMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x4b2a22, roughness: 0.78 })
+      new THREE.MeshStandardMaterial({ color: 0x4b2a22, roughness: 0.80 })
     );
     const lowerLipMesh = new THREE.Mesh(
-      this.trackGeo(new THREE.CapsuleGeometry(0.0044, 0.022, 6, 10)).rotateZ(Math.PI / 2),
+      this.trackGeo(new THREE.CapsuleGeometry(0.0044, 0.023, 6, 10)).rotateZ(Math.PI / 2),
       lipMat
     );
     lowerLipMesh.scale.set(1.0, 0.72, 0.65);
-    lowerLipMesh.position.set(0, 0.0405, 0.0955);
+    lowerLipMesh.position.set(0, 0.043, 0.0955);
     const mouthPartLine = new THREE.Mesh(
       this.trackGeo(new THREE.CapsuleGeometry(0.0014, 0.025, 4, 8)).rotateZ(Math.PI / 2),
       mouthLineMat
     );
-    mouthPartLine.position.set(0, 0.0435, 0.0968);
+    mouthPartLine.position.set(0, 0.046, 0.0968);
     this.mouthGroup.add(lowerLipMesh, mouthPartLine);
     this.head.add(this.mouthGroup);
 
-    // --- 8. MULTI-LAYERED HAIR-CARD AUBURN BEARD & CONNECTED MUSTACHE ---
+    // --- 8. SURFACE-CONFORMING MULTI-LAYERED AUBURN BEARD & CONNECTED MUSTACHE ---
     this.buildLayeredAuburnBeard(cardGeo, qualityTier);
     this.head.add(this.beardFullGroup);
 
     // --- 9. AUTHENTIC BLACK RECTANGULAR EYEGLASSES (matching Cam's uploaded portrait) ---
     const frameMesh = new THREE.Mesh(this.trackGeo(buildGlassesFrameGeometry()), this.glassesFrameMat);
-    frameMesh.position.set(0, CAM_ANATOMY.eyeYInHeadM + 0.001, 0.1075);
+    frameMesh.position.set(0, CAM_ANATOMY.eyeYInHeadM + 0.0015, 0.1105);
     this.glassesGroup.add(frameMesh);
 
-    // Curved optical lenses seated inside frame openings
-    const lensGeo = this.trackGeo(new THREE.PlaneGeometry(0.038, 0.024));
+    // Clear anti-reflective coated optical lenses seated cleanly inside frame openings
+    const lensGeo = this.trackGeo(new THREE.PlaneGeometry(0.042, 0.0255));
     for (const side of [-1, 1]) {
       const lens = new THREE.Mesh(lensGeo, lensMat);
-      lens.position.set(side * 0.039, CAM_ANATOMY.eyeYInHeadM + 0.001, 0.107);
+      lens.position.set(side * 0.0385, CAM_ANATOMY.eyeYInHeadM + 0.0015, 0.110);
       lens.renderOrder = 3;
       this.glassesGroup.add(lens);
 
-      // Curved temple arm hugging side of head & hooking behind ear
+      // Curved temple arm hugging temples cleanly & hooking behind sculpted ear
       const templeCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(side * 0.068, CAM_ANATOMY.eyeYInHeadM + 0.012, 0.103),
-        new THREE.Vector3(side * 0.079, CAM_ANATOMY.eyeYInHeadM + 0.011, 0.045),
-        new THREE.Vector3(side * 0.083, CAM_ANATOMY.eyeYInHeadM + 0.007, -0.012),
-        new THREE.Vector3(side * 0.079, CAM_ANATOMY.eyeYInHeadM - 0.014, -0.032),
+        new THREE.Vector3(side * 0.068, CAM_ANATOMY.eyeYInHeadM + 0.0115, 0.107),
+        new THREE.Vector3(side * 0.081, CAM_ANATOMY.eyeYInHeadM + 0.010, 0.048),
+        new THREE.Vector3(side * 0.085, CAM_ANATOMY.eyeYInHeadM + 0.006, -0.010),
+        new THREE.Vector3(side * 0.081, CAM_ANATOMY.eyeYInHeadM - 0.015, -0.030),
       ]);
       const temple = new THREE.Mesh(
-        this.trackGeo(new THREE.TubeGeometry(templeCurve, 12, 0.0024, 6, false)),
+        this.trackGeo(new THREE.TubeGeometry(templeCurve, 12, 0.0021, 6, false)),
         this.glassesFrameMat
       );
       this.glassesGroup.add(temple);
@@ -1474,22 +1564,50 @@ export class CamJonesCharacter {
   }
 
   /**
-   * Builds Cam's signature full reddish-brown/auburn beard & connected mustache
-   * using layered organic hair-card instancing (individual tapered strands with
-   * copper, auburn, and chestnut tonal variation).
+   * Builds Cam's signature full reddish-brown/auburn beard & connected mustache:
+   * 1. Surface-conforming sculpted inner beard volume derived directly from `sculptCamHeadPoint`
+   *    (eliminates sparse see-through gaps while hugging cheekbones, jaw, and chin naturally).
+   * 2. Dense layered curved hair cards anchored to the exact sculpted face/jaw surface,
+   *    flowing organically along cheek/jawline growth directions with copper/auburn/chestnut variation.
    */
   private buildLayeredAuburnBeard(
     cardGeo: THREE.BufferGeometry,
     tier: TextureQualityTier
   ): void {
-    // 1. Close-fitting sculpted inner beard volume under-cap (matches Cam's cohesive oval full beard silhouette)
-    const underBeardGeo = this.trackGeo(new THREE.SphereGeometry(0.07, 22, 16, 0, Math.PI * 2, Math.PI * 0.34, Math.PI * 0.66));
-    const underBeard = new THREE.Mesh(underBeardGeo, this.beardBaseMat);
-    underBeard.scale.set(1.01, 1.06, 0.94);
-    underBeard.position.set(0, 0.016, 0.03);
-    this.beardFullGroup.add(underBeard);
+    // 1. Surface-conforming sculpted inner beard mass strictly constrained to front face/jaw/cheeks
+    //    (Three.js SphereGeometry +Z is phi = PI/2; span [0.14*PI, 0.86*PI] = +-65° strictly in front of ears!)
+    const shellGeo = new THREE.SphereGeometry(1, 24, 18, Math.PI * 0.14, Math.PI * 0.72, Math.PI * 0.56, Math.PI * 0.42);
+    const sPos = shellGeo.attributes.position as THREE.BufferAttribute;
+    const sUv = shellGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < sPos.count; i++) {
+      const nx = sPos.getX(i);
+      const ny = sPos.getY(i);
+      const nz = sPos.getZ(i);
+      const base = sculptCamHeadPoint(nx, ny, nz);
 
-    // Deterministic seeded PRNG for consistent beard grooming
+      // Taper volume thickness cleanly along natural cheek-line & fuller rounded chin (longest at center chin)
+      const frontMask = Math.max(0, Math.min(1, (nz - 0.18) / 0.72));
+      const chinTaper = Math.exp(-Math.pow(nx / 0.52, 2));
+      const lowerMask = Math.max(0, Math.min(1, (-0.18 - ny) / 0.72));
+      const mouthClear =
+        Math.exp(-Math.pow(nx / 0.24, 2)) *
+        Math.exp(-Math.pow((ny + 0.46) / 0.09, 2)) *
+        Math.max(0, nz);
+      const thickness = (0.0035 + lowerMask * (0.011 + chinTaper * 0.006)) * frontMask * (1 - mouthClear * 0.78);
+
+      // Push slightly outward along facial surface + gentle rounded downward chin fullness
+      const outX = base.x + nx * thickness * 0.72;
+      const outY = base.y - lowerMask * frontMask * (0.009 + chinTaper * 0.013) + mouthClear * 0.002;
+      const outZ = Math.max(0.012, base.z + nz * thickness * 1.15);
+      sPos.setXYZ(i, outX, outY, outZ);
+      sUv.setXY(i, 0.5 + Math.atan2(nx, nz) / (Math.PI * 2), Math.max(0, Math.min(1, (-ny - 0.15) / 0.85)));
+    }
+    shellGeo.computeVertexNormals();
+    const underBeard = new THREE.Mesh(this.trackGeo(shellGeo), this.beardBaseMat);
+    underBeard.name = 'CamBeardVolume';
+    this.beardLowerJawGroup.add(underBeard);
+
+    // Deterministic seeded PRNG for consistent groomed beard layout
     let s = 884217;
     const rand = () => {
       s = (s * 1664525 + 1013904223) >>> 0;
@@ -1497,93 +1615,117 @@ export class CamJonesCharacter {
     };
 
     const hairTints = [
-      new THREE.Color(0xdcc8b8), // natural auburn
-      new THREE.Color(0xc99c7e), // rich copper-chestnut
-      new THREE.Color(0xb07c5e), // warm burnt sienna
-      new THREE.Color(0x966348), // deep chestnut shadow
-      new THREE.Color(0xe0b696), // subtle copper highlight
+      new THREE.Color(0xdcc2ad), // warm natural auburn
+      new THREE.Color(0xc98f6d), // rich copper-chestnut
+      new THREE.Color(0xb2734f), // warm burnt sienna
+      new THREE.Color(0x925b3e), // deep chestnut shadow
+      new THREE.Color(0xe3b18a), // sunlit ginger-copper highlight
     ];
 
-    const coreCards: Array<{ pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3; tint: THREE.Color }> = [];
+    const upperCards: Array<{ pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3; tint: THREE.Color }> = [];
+    const lowerJawCards: Array<{ pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3; tint: THREE.Color }> = [];
     const extraFullCards: Array<{ pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3; tint: THREE.Color }> = [];
 
-    const densityScale = tier === 'low' ? 0.72 : 1.0;
+    const densityScale = tier === 'low' ? 0.78 : 1.05;
+    const dirScratch = new THREE.Vector3();
 
-    // A. Connected Mustache (sweeping smoothly over upper lip down into mouth corners)
-    const stacheCount = Math.round(30 * densityScale);
+    // A. Full Connected Mustache (sweeping smoothly from philtrum down into mouth corners & cheek beard)
+    const stacheCount = Math.round(38 * densityScale);
     for (let i = 0; i < stacheCount; i++) {
       const u = (i / (stacheCount - 1)) * 2 - 1;
       const absU = Math.abs(u);
-      const x = u * 0.034;
-      const y = 0.055 - absU * absU * 0.014 + (rand() - 0.5) * 0.002;
-      const z = 0.095 - absU * absU * 0.016 + (rand() - 0.5) * 0.002;
-      const w = 0.014 + rand() * 0.005;
-      const h = 0.02 + absU * 0.01 + rand() * 0.004;
-      coreCards.push({
-        pos: new THREE.Vector3(x, y, z),
-        rot: new THREE.Euler(-0.14 + rand() * 0.1, u * 0.44, -u * 0.42 + (rand() - 0.5) * 0.08),
+      dirScratch.set(u * 0.34, -0.35 - absU * absU * 0.11, 0.92 - absU * 0.14).normalize();
+      const surf = sculptCamHeadPoint(dirScratch.x, dirScratch.y, dirScratch.z);
+      const w = 0.0135 + rand() * 0.0045;
+      const h = 0.019 + absU * 0.011 + rand() * 0.004;
+      upperCards.push({
+        pos: new THREE.Vector3(
+          surf.x + (rand() - 0.5) * 0.002,
+          surf.y + 0.002 + (rand() - 0.5) * 0.002,
+          surf.z + 0.0035 + (rand() - 0.5) * 0.0015
+        ),
+        rot: new THREE.Euler(-0.18 + rand() * 0.08, u * 0.42, -u * 0.48 + (rand() - 0.5) * 0.08),
         scale: new THREE.Vector3(w, h, 0.014),
         tint: hairTints[Math.floor(rand() * hairTints.length)],
       });
     }
 
-    // B. Cheek transitions, sideburns & jawline (hugged tightly to sculpted face, zero awkward protruding tabs)
+    // B. Surface-conforming cheek transitions, sideburns & upper jaw (follows natural cheek-line downward!)
     const cheekLayers = [
-      { yStart: 0.068, yEnd: 0.036, rOut: 0.076, len: 0.034, count: Math.round(38 * densityScale) },
-      { yStart: 0.042, yEnd: 0.010, rOut: 0.075, len: 0.046, count: Math.round(48 * densityScale) },
-      { yStart: 0.018, yEnd: -0.014, rOut: 0.068, len: 0.054, count: Math.round(50 * densityScale) },
+      { nyMin: -0.22, nyMax: -0.38, outOff: 0.0045, len: 0.028, count: Math.round(48 * densityScale), target: upperCards },
+      { nyMin: -0.36, nyMax: -0.56, outOff: 0.0075, len: 0.036, count: Math.round(60 * densityScale), target: lowerJawCards },
+      { nyMin: -0.52, nyMax: -0.74, outOff: 0.0105, len: 0.044, count: Math.round(64 * densityScale), target: lowerJawCards },
     ];
 
     for (const layer of cheekLayers) {
       for (let i = 0; i < layer.count; i++) {
-        const angle = ((i + rand() * 0.45) / layer.count) * 2.82 - 1.41;
+        // Strictly anterior jawline & cheeks (+-1.12 rad = +-64 deg, cleanly stopping in front of ears!)
+        const angle = ((i + rand() * 0.42) / layer.count) * 2.24 - 1.12;
         const absA = Math.abs(angle);
 
-        const tY = rand();
-        let y = THREE.MathUtils.lerp(layer.yStart, layer.yEnd, tY);
-        if (absA < 0.34 && y > 0.031) {
-          y = 0.027 - rand() * 0.01; // soul patch below lower lip
+        // Cheek-line rises higher toward sideburns (outer angles) and dips cleanly around mouth/soul-patch
+        let ny = THREE.MathUtils.lerp(layer.nyMin, layer.nyMax, rand());
+        if (absA > 0.62) {
+          ny += (absA - 0.62) * 0.16; // natural sideburn rise toward temples
+        }
+        if (absA < 0.30 && ny > -0.52) {
+          ny = -0.54 - rand() * 0.08; // clear mouth opening, populate soul-patch cleanly under lower lip
         }
 
-        const radius = layer.rOut * (0.95 + rand() * 0.05);
-        const x = Math.sin(angle) * radius * 0.94;
-        const z = Math.cos(angle) * radius * 0.96 + 0.013;
+        const horiz = Math.sqrt(Math.max(0.08, 1 - ny * ny));
+        const nx = Math.sin(angle) * horiz;
+        const nz = Math.cos(angle) * horiz;
+        const surf = sculptCamHeadPoint(nx, ny, nz);
 
-        const cardW = 0.019 + rand() * 0.008;
-        const cardH = layer.len * (0.85 + rand() * 0.3) * (1.0 - absA * 0.18);
+        const cardW = 0.017 + rand() * 0.006;
+        // Gently longer toward center chin, tapering smoothly along outer cheeks/jaw
+        const chinCurve = 1.0 - absA * 0.24;
+        const cardH = layer.len * (0.86 + rand() * 0.24) * chinCurve;
 
-        coreCards.push({
-          pos: new THREE.Vector3(x, y, z),
-          rot: new THREE.Euler(
-            -0.08 - rand() * 0.14,
-            angle + (rand() - 0.5) * 0.16,
-            -Math.sin(angle) * 0.12 + (rand() - 0.5) * 0.1
+        // Tilt inward subtly along the jawline contour so beard curves under the chin instead of hanging straight
+        const underJawPitch = ny < -0.50 ? 0.22 + (-0.50 - ny) * 0.68 : -0.06 - rand() * 0.08;
+        layer.target.push({
+          pos: new THREE.Vector3(
+            surf.x + nx * layer.outOff,
+            surf.y + 0.002,
+            surf.z + nz * (layer.outOff + 0.002)
           ),
-          scale: new THREE.Vector3(cardW, cardH, 0.018),
+          rot: new THREE.Euler(
+            underJawPitch,
+            angle + (rand() - 0.5) * 0.12,
+            -Math.sin(angle) * 0.20 + (rand() - 0.5) * 0.08
+          ),
+          scale: new THREE.Vector3(cardW, cardH, 0.016),
           tint: hairTints[Math.floor(rand() * hairTints.length)],
         });
       }
     }
 
-    // C. Extra Full / Rugged Lower Chin & Jaw Beard Layer (rounded natural chin taper)
-    const lowerCount = Math.round(62 * densityScale);
+    // C. Full Rounded Lower Chin & Under-Jaw Beard Layer (gives Cam's cohesive sculpted tapered fullness)
+    const lowerCount = Math.round(74 * densityScale);
     for (let i = 0; i < lowerCount; i++) {
-      const angle = ((i + rand() * 0.55) / lowerCount) * 2.2 - 1.1;
+      const angle = ((i + rand() * 0.5) / lowerCount) * 1.92 - 0.96;
       const absA = Math.abs(angle);
-      const r = 0.062 * (0.86 + rand() * 0.15) * (1 - absA * 0.18);
-      const x = Math.sin(angle) * r;
-      const z = Math.cos(angle) * r + 0.022;
-      const y = 0.004 - rand() * 0.014;
+      const ny = -0.68 - rand() * 0.20;
+      const horiz = Math.sqrt(Math.max(0.06, 1 - ny * ny));
+      const nx = Math.sin(angle) * horiz;
+      const nz = Math.cos(angle) * horiz;
+      const surf = sculptCamHeadPoint(nx, ny, nz);
 
-      const cardW = 0.018 + rand() * 0.008;
-      const cardH = (0.036 + rand() * 0.018) * (1 - absA * 0.28);
+      const chinFocus = Math.cos(absA * 1.15);
+      const cardW = 0.017 + rand() * 0.0065;
+      const cardH = (0.022 + chinFocus * 0.022 + rand() * 0.010);
 
       extraFullCards.push({
-        pos: new THREE.Vector3(x, y, z),
+        pos: new THREE.Vector3(
+          surf.x + nx * 0.009,
+          surf.y - 0.002 - chinFocus * 0.006,
+          surf.z + nz * 0.013
+        ),
         rot: new THREE.Euler(
-          0.14 + rand() * 0.14,
-          angle + (rand() - 0.5) * 0.16,
-          -Math.sin(angle) * 0.12 + (rand() - 0.5) * 0.1
+          0.34 + rand() * 0.16,
+          angle + (rand() - 0.5) * 0.14,
+          -Math.sin(angle) * 0.16 + (rand() - 0.5) * 0.08
         ),
         scale: new THREE.Vector3(cardW, cardH, 0.016),
         tint: hairTints[Math.floor(rand() * hairTints.length)],
@@ -1612,9 +1754,11 @@ export class CamJonesCharacter {
       return inst;
     };
 
-    this.beardFullGroup.add(buildInstancedCards(coreCards));
+    this.beardFullGroup.add(buildInstancedCards(upperCards));
+    this.beardLowerJawGroup.add(buildInstancedCards(lowerJawCards));
     this.beardTrimExtra.add(buildInstancedCards(extraFullCards));
-    this.beardFullGroup.add(this.beardTrimExtra);
+    this.beardLowerJawGroup.add(this.beardTrimExtra);
+    this.beardFullGroup.add(this.beardLowerJawGroup);
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -1762,41 +1906,94 @@ export class CamJonesCharacter {
     this.applyExpression(appearance.expression);
   }
 
+  public setFacialDetail(tier: TextureQualityTier): void {
+    this.facialDetailTier = tier;
+    if (tier === 'low' && this.headMesh.morphTargetInfluences) {
+      // Lightweight mode on low-end Android: keep subtle expression static and disable per-frame micro-morph updates
+      for (let i = 0; i < this.headMesh.morphTargetInfluences.length; i++) {
+        this.headMesh.morphTargetInfluences[i] = 0;
+      }
+      this.applyExpressionMorphTargetsImmediate();
+    }
+  }
+
+  public getMorphTargetWeight(name: CamFacialMorphName): number {
+    const dict = this.headMesh.morphTargetDictionary;
+    const inf = this.headMesh.morphTargetInfluences;
+    if (!dict || !inf) return 0;
+    const idx = dict[name];
+    return typeof idx === 'number' ? inf[idx] ?? 0 : 0;
+  }
+
+  private applyExpressionMorphTargetsImmediate(): void {
+    const dict = this.headMesh.morphTargetDictionary;
+    const inf = this.headMesh.morphTargetInfluences;
+    if (!dict || !inf) return;
+    const detailScale = this.facialDetailTier === 'low' ? 0.5 : 1.0;
+    for (const name of CAM_FACIAL_MORPH_NAMES) {
+      const idx = dict[name];
+      if (typeof idx === 'number') {
+        inf[idx] = this.targetMorphWeights[name] * detailScale;
+      }
+    }
+  }
+
   public applyExpression(expr: FacialExpression): void {
-    this.browL.position.y = 0.126;
-    this.browR.position.y = 0.126;
+    // Reset brow offset relative to brow-ridge anchor + facial morph target goals
+    const midDir = new THREE.Vector3(0.31, 0.19, 0.93).normalize();
+    const baseBrowY = sculptCamHeadPoint(midDir.x, midDir.y, midDir.z).y + 0.001;
+
+    this.browL.position.y = baseBrowY;
+    this.browR.position.y = baseBrowY;
     this.browL.rotation.z = 0;
     this.browR.rotation.z = 0;
     this.mouthGroup.position.y = 0;
     this.mouthGroup.scale.set(1, 1, 1);
 
+    this.targetMorphWeights.browFurrow = 0;
+    this.targetMorphWeights.browRaise = 0;
+    this.targetMorphWeights.jawOpen = 0;
+    this.targetMorphWeights.smile = 0;
+    this.targetMorphWeights.grimace = 0;
+
     if (expr === 'focused') {
-      this.browL.position.y = 0.123;
-      this.browR.position.y = 0.123;
+      this.browL.position.y = baseBrowY - 0.0025;
+      this.browR.position.y = baseBrowY - 0.0025;
       this.browL.rotation.z = -0.14;
       this.browR.rotation.z = 0.14;
+      this.targetMorphWeights.browFurrow = 0.45;
     } else if (expr === 'stern') {
-      this.browL.position.y = 0.121;
-      this.browR.position.y = 0.121;
-      this.browL.rotation.z = -0.24;
-      this.browR.rotation.z = 0.24;
-      this.mouthGroup.scale.set(0.95, 0.85, 1);
+      this.browL.position.y = baseBrowY - 0.0042;
+      this.browR.position.y = baseBrowY - 0.0042;
+      this.browL.rotation.z = -0.22;
+      this.browR.rotation.z = 0.22;
+      this.mouthGroup.scale.set(0.95, 0.86, 1);
+      this.targetMorphWeights.browFurrow = 0.85;
+      this.targetMorphWeights.grimace = 0.42;
     } else if (expr === 'determined') {
-      this.browL.position.y = 0.122;
-      this.browR.position.y = 0.122;
+      this.browL.position.y = baseBrowY - 0.0032;
+      this.browR.position.y = baseBrowY - 0.0032;
       this.browL.rotation.z = -0.18;
       this.browR.rotation.z = 0.18;
       this.mouthGroup.position.y = -0.001;
+      this.targetMorphWeights.browFurrow = 0.65;
+      this.targetMorphWeights.grimace = 0.22;
     } else if (expr === 'alert') {
-      this.browL.position.y = 0.13;
-      this.browR.position.y = 0.13;
+      this.browL.position.y = baseBrowY + 0.0032;
+      this.browR.position.y = baseBrowY + 0.0032;
       this.browL.rotation.z = 0.08;
       this.browR.rotation.z = -0.08;
+      this.targetMorphWeights.browRaise = 0.72;
+      this.targetMorphWeights.jawOpen = 0.12;
     } else if (expr === 'relaxed') {
-      this.browL.position.y = 0.128;
-      this.browR.position.y = 0.128;
+      this.browL.position.y = baseBrowY + 0.0016;
+      this.browR.position.y = baseBrowY + 0.0016;
       this.mouthGroup.scale.set(1.06, 1.05, 1);
+      this.targetMorphWeights.smile = 0.58;
+      this.targetMorphWeights.browRaise = 0.15;
     }
+
+    this.applyExpressionMorphTargetsImmediate();
   }
 
   public update(dt: number, input: CamRigAnimationInput): void {
@@ -1811,15 +2008,54 @@ export class CamJonesCharacter {
       this.elapsed += safeDt;
     }
 
-    // Natural smooth eyelid blinking (rotates curved lid cap downward over eyeball)
+    // Natural smooth eyelid blinking + facial morph target animation (scales by facialDetailTier)
     this.blinkTimer -= safeDt;
     if (this.blinkTimer <= 0) {
       this.blinkTimer = 2.4 + (Math.sin(this.elapsed * 3.7) * 0.5 + 0.5) * 3.2;
     }
     const blinkWindow = this.blinkTimer < 0.13 ? Math.sin((this.blinkTimer / 0.13) * Math.PI) : 0;
     this.blinkAmount = THREE.MathUtils.damp(this.blinkAmount, blinkWindow, 24, safeDt || 0.016);
-    this.eyelidL.rotation.x = this.blinkAmount * 0.88;
-    this.eyelidR.rotation.x = this.blinkAmount * 0.88;
+    const restingHood = this.appearance.expression === 'alert' ? 0.02 : this.appearance.expression === 'relaxed' ? 0.10 : 0.18;
+    this.eyelidL.rotation.x = restingHood + this.blinkAmount * (0.86 - restingHood);
+    this.eyelidR.rotation.x = restingHood + this.blinkAmount * (0.86 - restingHood);
+
+    const dict = this.headMesh.morphTargetDictionary;
+    const inf = this.headMesh.morphTargetInfluences;
+    if (dict && inf && this.facialDetailTier !== 'low') {
+      const mDt = safeDt || 0.016;
+      const recoilTense = THREE.MathUtils.clamp(input.recoilKick * 0.85, 0, 0.85);
+      const exertionJaw = THREE.MathUtils.clamp(
+        this.targetMorphWeights.jawOpen +
+          (input.moveSpeed > 4.8 ? 0.18 + Math.sin(this.elapsed * 4.5) * 0.08 : 0) +
+          recoilTense * 0.22,
+        0,
+        1
+      );
+      const goals: Record<CamFacialMorphName, number> = {
+        blinkL: this.blinkAmount,
+        blinkR: this.blinkAmount,
+        browFurrow: THREE.MathUtils.clamp(
+          this.targetMorphWeights.browFurrow + (input.isAiming ? 0.22 : 0) + recoilTense * 0.25,
+          0,
+          1
+        ),
+        browRaise: this.targetMorphWeights.browRaise,
+        jawOpen: exertionJaw,
+        smile: this.targetMorphWeights.smile * (1 - recoilTense * 0.7),
+        grimace: THREE.MathUtils.clamp(this.targetMorphWeights.grimace + recoilTense * 0.55, 0, 1),
+      };
+      for (const name of CAM_FACIAL_MORPH_NAMES) {
+        const idx = dict[name];
+        if (typeof idx === 'number') {
+          inf[idx] = THREE.MathUtils.damp(inf[idx], goals[name], 16, mDt);
+        }
+      }
+      // Sync lower beard & mouth softly with jawOpen morph weight so jaw movement never detaches beard
+      const liveJaw = inf[dict.jawOpen] ?? 0;
+      this.beardLowerJawGroup.position.y = -liveJaw * 0.011;
+      this.beardLowerJawGroup.rotation.x = liveJaw * 0.08;
+      this.mouthGroup.position.y = -liveJaw * 0.006;
+    }
 
     // Subtle realistic eye gaze tracking
     const gazeY = THREE.MathUtils.clamp(input.gazeYaw ?? Math.sin(this.elapsed * 0.55) * 0.12, -0.24, 0.24);
@@ -1923,9 +2159,9 @@ export class CamJonesCharacter {
       targetPelvisY = 0.185;
       targetPelvisPitch = 1.48;
       targetSpinePitch = -0.28 + slowBreath;
-      targetSpineYaw = 0.12;
+      targetSpineYaw = -0.16;
       targetHeadPitch = -1.16;
-      targetHeadYaw = -0.10;
+      targetHeadYaw = 0.14;
       legSwingL = 0.04;
       legSwingR = -0.04;
       hipRollL = 0.22;
@@ -1937,9 +2173,9 @@ export class CamJonesCharacter {
       armPitchL = -1.78;
       armYawL = -0.34;
       elbowBendL = -1.12;
-      armPitchR = -1.82;
-      armYawR = 0.14;
-      elbowBendR = -1.04;
+      armPitchR = -1.55;
+      armYawR = 0.20;
+      elbowBendR = -1.45;
     } else if (isProne) {
       targetPelvisY = 0.2;
       targetPelvisPitch = 1.46;
@@ -1958,13 +2194,13 @@ export class CamJonesCharacter {
       elbowBendL = -1.05;
       elbowBendR = -1.1;
     } else if (isSniperKneel) {
-      // Sniper Study: Supported Kneeling Marksman Stance (left elbow braced over raised left knee)
+      // Sniper Study: Supported Kneeling Marksman Stance (left shoulder forward, right shoulder pocketed)
       const slowBreath = Math.sin(this.elapsed * 1.25) * 0.006;
       targetPelvisY = 0.58;
-      targetSpinePitch = 0.16 + slowBreath;
-      targetSpineYaw = 0.24;
+      targetSpinePitch = 0.14 + slowBreath;
+      targetSpineYaw = -0.34;
       targetHeadPitch = -0.04;
-      targetHeadYaw = -0.20;
+      targetHeadYaw = 0.28;
       legSwingL = -1.08;
       kneeBendL = 1.18;
       anklePitchL = -0.10;
@@ -1974,9 +2210,9 @@ export class CamJonesCharacter {
       armPitchL = -1.06;
       armYawL = -0.34;
       elbowBendL = -1.02;
-      armPitchR = -1.08;
-      armYawR = 0.08;
-      elbowBendR = -0.68;
+      armPitchR = -0.34;
+      armYawR = 0.44;
+      elbowBendR = -1.94;
     } else if (isKneel) {
       targetPelvisY = 0.62;
       targetSpinePitch = 0.08;
@@ -2175,23 +2411,28 @@ export class CamJonesCharacter {
       }
     } else if (isAim) {
       if (!isSniperProne && !isSniperKneel) {
-        targetSpineYaw = isSniperStand ? 0.34 : 0.22;
-        targetHeadYaw = isSniperStand ? -0.22 : -0.16;
+        // Right-handed bladed stance: negative spineYaw rotates right shoulder BACK (-Z) into stock pocket
+        // and left shoulder FORWARD (+Z) so support hand locks solidly onto every weapon's foregrip!
+        targetSpineYaw = isSniperStand ? -0.40 : -0.34;
+        targetHeadYaw = isSniperStand ? 0.32 : 0.26;
         if (input.weaponCategory === 'handgun') {
           // Extended two-handed isosceles handgun presentation
-          armPitchR = -1.42 - input.recoilKick * 0.24;
-          armYawR = 0.16;
-          elbowBendR = -0.28;
-          armPitchL = -1.42 - input.recoilKick * 0.24;
+          targetSpineYaw = -0.12;
+          targetHeadYaw = 0.10;
+          armPitchR = -1.36 - input.recoilKick * 0.22;
+          armYawR = 0.22;
+          elbowBendR = -0.36;
+          armPitchL = -1.36 - input.recoilKick * 0.20;
           armYawL = -0.26;
-          elbowBendL = -0.30;
+          elbowBendL = -0.36;
         } else {
-          armPitchR = -1.32 - input.recoilKick * 0.28;
-          armYawR = 0.08;
-          elbowBendR = -0.68;
-          armPitchL = -1.24 - input.recoilKick * 0.24;
-          armYawL = -0.46;
-          elbowBendL = -0.88;
+          // Natural cheek-weld / shoulder-pocketed long-gun aim (handR tucked near right clavicle)
+          armPitchR = -0.32 - input.recoilKick * 0.18;
+          armYawR = 0.44;
+          elbowBendR = -1.98;
+          armPitchL = -1.14 - input.recoilKick * 0.18;
+          armYawL = -0.44;
+          elbowBendL = -0.92;
         }
       }
       // Post-shot bolt-action right-hand cycle in 3P for M40A5
@@ -2201,21 +2442,22 @@ export class CamJonesCharacter {
         wristRollR += boltCycle01 * 0.32;
       }
     } else if (isWeaponReady) {
-      targetSpineYaw = 0.14;
+      targetSpineYaw = -0.24;
+      targetHeadYaw = 0.18;
       if (input.weaponCategory === 'handgun') {
-        armPitchR = -0.95 - input.recoilKick * 0.16;
-        armYawR = 0.18;
-        elbowBendR = -0.66;
-        armPitchL = -0.95 - input.recoilKick * 0.14;
+        armPitchR = -0.88 - input.recoilKick * 0.16;
+        armYawR = 0.22;
+        elbowBendR = -0.78;
+        armPitchL = -0.88 - input.recoilKick * 0.14;
         armYawL = -0.32;
-        elbowBendL = -0.68;
+        elbowBendL = -0.78;
       } else {
-        armPitchR = -0.86 - input.recoilKick * 0.18;
-        armYawR = 0.14;
-        elbowBendR = -0.92;
-        armPitchL = -0.82 - input.recoilKick * 0.15;
-        armYawL = -0.46;
-        elbowBendL = -0.98;
+        armPitchR = -0.22 - input.recoilKick * 0.14;
+        armYawR = 0.52;
+        elbowBendR = -1.78;
+        armPitchL = -0.78 - input.recoilKick * 0.14;
+        armYawL = -0.44;
+        elbowBendL = -1.04;
       }
     } else if (isInteract) {
       armPitchL = -1.15;
@@ -2273,28 +2515,70 @@ export class CamJonesCharacter {
     this.shoulderL.rotation.y = THREE.MathUtils.damp(this.shoulderL.rotation.y, armYawL, k, dampDt);
     this.elbowL.rotation.x = THREE.MathUtils.damp(this.elbowL.rotation.x, elbowBendL, k, dampDt);
 
-    // Align 3P weaponMount so shouldered aim/sniper stances point level forward (+Z) instead of angling across the face
-    const targetMountRotX = isAim ? (isSniperProne ? 0.56 : 0.34) : 0;
-    const targetMountRotY = isAim ? -0.38 : 0;
-    const targetMountPosY = isAim ? -0.042 : -0.052;
-    this.weaponMount.rotation.x = THREE.MathUtils.damp(this.weaponMount.rotation.x, targetMountRotX, k, dampDt);
-    this.weaponMount.rotation.y = THREE.MathUtils.damp(this.weaponMount.rotation.y, targetMountRotY, k, dampDt);
-    this.weaponMount.position.y = THREE.MathUtils.damp(this.weaponMount.position.y, targetMountPosY, k, dampDt);
+    // --- PARENT-SPACE 3P WEAPON ALIGNMENT SOLVER (weaponMount remains parented to handR!) ---
+    // Update skeletal world transforms first so handR's world quaternion is exact for this frame.
+    this.root.updateMatrixWorld(true);
+    const desiredWeaponPose = computeDesiredThirdPersonWeaponPose({
+      preset,
+      isAiming: isAim,
+      isReloading,
+      isSwimming,
+      isInteract,
+      isWeatherReact,
+      moveSpeed: speed,
+      recoilKick: input.recoilKick,
+      reloadTilt01: reloadTilt,
+      equipOffset01: equipOffset,
+      weaponId: input.weaponId ?? 'm4a1',
+      weaponCategory: input.weaponCategory ?? 'rifle',
+    });
+
+    this.root.getWorldQuaternion(this.charRootWorldQ);
+    this.handR.getWorldQuaternion(this.handRWorldQ);
+    solveThirdPersonWeaponMountQuaternion(
+      this.charRootWorldQ,
+      this.handRWorldQ,
+      desiredWeaponPose,
+      this.targetMountLocalQ
+    );
+
+    const [mx, my, mz] = desiredWeaponPose.mountOffsetHandLocal;
+    if (!this.mountInitialized || hasManualScrub) {
+      this.weaponMount.quaternion.copy(this.targetMountLocalQ);
+      this.weaponMount.position.set(mx, my, mz);
+      this.mountInitialized = true;
+    } else {
+      const slerpAlpha = 1 - Math.exp(-18 * dampDt);
+      this.weaponMount.quaternion.slerp(this.targetMountLocalQ, slerpAlpha);
+      this.weaponMount.position.x = THREE.MathUtils.damp(this.weaponMount.position.x, mx, k, dampDt);
+      this.weaponMount.position.y = THREE.MathUtils.damp(this.weaponMount.position.y, my, k, dampDt);
+      this.weaponMount.position.z = THREE.MathUtils.damp(this.weaponMount.position.z, mz, k, dampDt);
+    }
+
+    // Refresh weaponMount world matrix so foregripAnchor reflects this frame's exact alignment
+    this.weaponMount.updateMatrixWorld(true);
 
     // --- 2-BONE ANALYTICAL LEFT-ARM IK ONTO WEAPON FOREGRIP/HANDGUARD ---
-    // Active whenever Cam is gripping a weapon (and smoothly releases during reload/swim/interact/weather)
+    let resolvedIkTarget: THREE.Vector3 | null = null;
+    if (input.foregripAnchorObj) {
+      input.foregripAnchorObj.getWorldPosition(this.ikTargetWorld);
+      resolvedIkTarget = this.ikTargetWorld;
+    } else if (input.leftHandIkTargetWorld) {
+      this.ikTargetWorld.copy(input.leftHandIkTargetWorld);
+      resolvedIkTarget = this.ikTargetWorld;
+    }
+
     const allowLeftIk =
-      Boolean(input.leftHandIkTargetWorld) &&
+      Boolean(resolvedIkTarget) &&
       !isSwimming &&
       !isInteract &&
       !isWeatherReact &&
       speed < 5.2 &&
       equipOffset < 0.25;
 
-    if (allowLeftIk && input.leftHandIkTargetWorld) {
+    if (allowLeftIk && resolvedIkTarget) {
       const ikBlend = THREE.MathUtils.clamp(1.0 - reloadBlend, 0, 1);
       if (ikBlend > 0.02) {
-        this.root.updateMatrixWorld(true);
         // Compute natural outward-downward elbow pole vector in world space
         this.root.getWorldDirection(this.characterForwardW);
         this.characterRightW.crossVectors(this.characterUpW, this.characterForwardW).normalize();
@@ -2304,17 +2588,21 @@ export class CamJonesCharacter {
           .addScaledVector(this.characterUpW, -0.26)
           .addScaledVector(this.characterForwardW, -0.08);
 
-        this.ikTargetWorld.copy(input.leftHandIkTargetWorld);
         applyArmTwoBoneIK(
           this.shoulderL,
           this.elbowL,
-          this.ikTargetWorld,
+          resolvedIkTarget,
           this.ikPoleLWorld,
           this.rig.upperArmLength,
-          this.rig.lowerArmLength,
+          this.rig.lowerArmLength + 0.038,
           ikBlend
         );
+        // Supinate left wrist cleanly so gloved palm cups underneath the weapon handguard/foregrip
+        this.wristL.rotation.set(0.18 * ikBlend, -0.55 * ikBlend, -0.35 * ikBlend);
+        this.wristL.updateMatrixWorld(true);
       }
+    } else {
+      this.wristL.rotation.set(0, 0, 0);
     }
   }
 

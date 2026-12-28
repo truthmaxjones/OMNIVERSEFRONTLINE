@@ -25,6 +25,9 @@ export function getGraphicsPreset(preset: Exclude<GraphicsPresetId, 'custom'>): 
       thermalAware: true,
       vegetationDensity: 'low',
       interiorStreaming: true,
+      textureQuality: 'low',
+      anisotropy: 2,
+      facialDetail: 'low',
     };
   }
   if (preset === 'high') {
@@ -39,6 +42,9 @@ export function getGraphicsPreset(preset: Exclude<GraphicsPresetId, 'custom'>): 
       thermalAware: false,
       vegetationDensity: 'high',
       interiorStreaming: true,
+      textureQuality: 'high',
+      anisotropy: 8,
+      facialDetail: 'high',
     };
   }
   return {
@@ -52,6 +58,9 @@ export function getGraphicsPreset(preset: Exclude<GraphicsPresetId, 'custom'>): 
     thermalAware: true,
     vegetationDensity: 'medium',
     interiorStreaming: true,
+    textureQuality: 'medium',
+    anisotropy: 4,
+    facialDetail: 'medium',
   };
 }
 

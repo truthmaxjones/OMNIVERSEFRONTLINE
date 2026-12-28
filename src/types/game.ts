@@ -75,6 +75,9 @@ export interface GraphicsSettings {
   thermalAware: boolean;
   vegetationDensity: 'low' | 'medium' | 'high';
   interiorStreaming: boolean;
+  textureQuality?: 'low' | 'medium' | 'high';
+  anisotropy?: 1 | 2 | 4 | 8;
+  facialDetail?: 'low' | 'medium' | 'high';
 }
 
 export interface ControlSettings {

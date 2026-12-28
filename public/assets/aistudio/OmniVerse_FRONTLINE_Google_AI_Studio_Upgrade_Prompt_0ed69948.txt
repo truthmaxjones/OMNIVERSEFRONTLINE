@@ -1,0 +1,259 @@
+GOOGLE AI STUDIO — OMNIVERSE: FRONTLINE
+COMPREHENSIVE CHARACTER, WEAPON, WORKSHOP, GRAPHICS, AND ANDROID QUALITY UPGRADE
+
+ROLE
+Act as the lead technical artist, character artist, gameplay/animation engineer, rendering engineer, and QA engineer for OmniVerse: FRONTLINE. Work directly in the existing project and current GitHub main branch. This is an implementation task, not a planning-only response.
+
+PRIMARY OBJECTIVE
+Fix the confirmed defects from the latest independent source review and substantially upgrade visual quality, character presentation, weapon presentation, animation consistency, workshop functionality, and Android graphics quality—without regressing systems that already work.
+
+IMPORTANT PROJECT RULES
+1. Start by inspecting the actual current workspace and GitHub main state. The known baseline is commit 075dd6d9d39086d3445a83439b397328421b6335. Do not assume older audit findings are current.
+2. Preserve valid existing work. Inspect git status and diffs before editing. Do not overwrite or discard uncommitted user work. If the workspace is behind main, reconcile carefully.
+3. Do not force-push. Do not reset, clean, or destructively rewrite user changes.
+4. Keep the project focused on high-quality visual assets, animation choreography, inspection, and fictional game presentation. Do not add real-world weapon construction, internal engineering, or operational firing instructions.
+5. Maintain Android-first performance with scalable quality tiers. Do not promise a frame rate without measuring it on target hardware.
+6. Do not replace working systems with mockups, static screenshots, or placeholder controls. Implement real connected functionality.
+7. Keep code organized, typed, reusable, and consistent with the project's existing architecture.
+8. Before changing a system, trace its current data flow and identify dependencies. Avoid isolated visual patches that break shared state.
+9. Preserve the existing first-person ADS sight-alignment solver and its per-weapon sight anchors unless testing proves a specific defect. Do not revert to fixed universal ADS offsets.
+10. Do not blindly apply a world-quaternion formula to the weapon mount. The weapon mount is parented to the character's right hand; solve orientation in the correct parent/local coordinate spaces and coordinate the weapon, wrist, arm, and grip pose.
+
+PHASE 0 — SOURCE CONTROL AND BASELINE
+- Inspect the current branch, commit, git status, and changed files.
+- Confirm the actual canonical weapon catalog and current character/weapon rig architecture.
+- Run the existing test suite before edits where feasible and record baseline results.
+- Identify any duplicate declarations, stale code paths, hardcoded selectors, or conflicting transform systems.
+- Preserve all valid work and document any baseline failures separately from newly introduced failures.
+
+PHASE 1 — FIX THIRD-PERSON WEAPON ALIGNMENT
+Confirmed issue: third-person weapon orientation still uses fixed Euler rotations in FrontlineEngine, while Cam's weaponMount applies additional fixed rotations for aim/sniper poses. This can cause weapon yaw and alignment errors across poses.
+
+Requirements:
+- Trace the complete hierarchy from character root, skeleton, right hand, weaponMount, weapon root, grip anchors, and weapon parts.
+- Establish and document a consistent coordinate-space convention for all weapon builders and character mounts.
+- Replace category-wide/fixed Euler compensation with a data-driven grip and alignment solution.
+- Correctly account for the weaponMount being parented to handR. Calculate transforms in the appropriate local/parent space; do not detach the weapon from the hand or simply force its world rotation to match the character root.
+- Coordinate shoulder, upper arm, forearm, wrist, hand, and weapon orientation so the hands remain attached to the intended grip points.
+- Support standing, walking, jogging, sprint transitions, low-ready, hip-fire, ADS, crouch, kneel, prone, and sniper/precision poses where implemented.
+- Ensure left-hand support placement follows the relevant foregrip/support anchor instead of using a single generic location.
+- Remove pose-specific yaw drift, clipping, floating hands, wrist twisting, and visible snapping.
+- Keep first-person and third-person weapon state synchronized.
+- Use per-weapon grip metadata where geometry differs, rather than brittle category-only offsets.
+
+Validation:
+- Check representative handgun, SMG, rifle, shotgun, precision rifle, and LMG models.
+- Check all implemented third-person poses and transitions.
+- Add automated transform/anchor tests where practical.
+- Capture visual comparisons from front, side, and three-quarter views. Do not claim visual correctness from unit tests alone.
+
+PHASE 2 — FIX CURVED MAGAZINE RIB GEOMETRY
+Confirmed issue: magazine ribs can protrude beyond the rear/body profile on curved magazines, including RPK, AK-12, MP5, and to a lesser degree STANAG-style magazines.
+
+Requirements:
+- Inspect the magazine body profile and rib-generation logic in heroWeaponBuilders.ts.
+- Ensure each rib follows the actual local surface contour and stays within the magazine body's front/rear boundaries along the full curve.
+- Use the correct local tangent/normal or derive rib placement from the same profile function used to generate the body.
+- Avoid applying a simple fixed Z offset that only hides the issue on one model.
+- Preserve believable rib spacing, depth, width, and surface shading.
+- Inspect all curved and straight magazine variants, including the RPK, AK-12, MP5A3, and STANAG-style examples.
+- If geometry is not the best solution for a particular rib detail, use a suitable surface detail approach without making the magazine look flat or painted.
+
+Validation:
+- Add geometry-bound checks that detect ribs extending beyond the body envelope.
+- Inspect front, rear, side, and three-quarter views at close range.
+- Confirm no regressions to magazine proportions or seating.
+
+PHASE 3 — CAM JONES CHARACTER REALISM OVERHAUL
+Cam Jones is the main player character and must look natural, believable, detailed, and recognizable—not blocky, cartoonish, or generic.
+
+A. Head and facial structure
+- Review the current head proportions and anatomy. Correct the overly tall/egg-shaped appearance while preserving the established identity and reference likeness.
+- Improve skull, forehead, temples, cheekbones, cheeks, jaw, chin, nose, ears, and neck transitions.
+- Improve brow shape and visibility so the eyebrows are not hidden or swallowed by the head geometry.
+- Improve eyelids, eye sockets, eye placement, iris detail, pupils, wetline, corneal highlights, and natural gaze.
+- Improve mouth shape, lips, teeth visibility where appropriate, and facial expression.
+- Use coherent anatomy and smooth transitions; avoid primitive-looking seams and abrupt shape changes.
+- Preserve the bald/shaved-head appearance and the established reddish-brown/auburn beard identity.
+
+B. Beard and mustache
+- Fix the sparse, hanging-straight beard-card appearance.
+- Build denser, naturally layered coverage across cheeks, jawline, chin, and mustache.
+- Shape beard cards/strands to follow the actual face surface and natural hair growth direction, especially across the cheeks and jaw.
+- Avoid straight vertical strips, gaps, floating cards, obvious card edges, and a painted-on look.
+- Improve strand variation, curl/wave, length variation, density, silhouette, and natural transitions.
+- Refine the color toward a believable copper/auburn/reddish-brown palette with subtle natural variation; avoid overly dark or uniform color.
+- Keep mustache connected naturally to the beard and upper lip.
+- Ensure beard deformation follows jaw and facial movement where supported.
+- Make the beard look convincing in close-up under different lighting conditions.
+
+C. Glasses and eyes
+- Improve the black rectangular glasses frame proportions, thickness, bridge, arms, and fit on the face.
+- Make lenses sufficiently clear and transparent; avoid dark tinted lenses that obscure the eyes.
+- Use realistic reflections and restrained highlights without hiding eye detail.
+- Ensure glasses do not float, clip into the face, or intersect the beard.
+- Provide a reliable glasses on/off option in the character workshop if already supported.
+
+D. Skin and body
+- Improve skin material detail: believable roughness variation, subtle pores/microdetail, natural color variation, and coherent response to lighting.
+- Avoid waxy, plastic, overly shiny, or flat skin.
+- Improve natural muscular anatomy and proportions while keeping an athletic, muscular build—not exaggerated bodybuilder anatomy.
+- Improve shoulders, traps, neck, chest, arms, forearms, hands, fingers, legs, knees, ankles, and feet.
+- Improve clothing and equipment fit over the body; prevent visible clipping, floating straps, and intersections.
+- Keep the overall silhouette natural and proportional.
+
+E. Facial animation foundation
+- Add a reusable, data-driven facial animation foundation where compatible with the current mesh architecture.
+- Prefer clean morph targets/blendshapes or an equivalent structured facial deformation system for blink, gaze, brow, jaw, mouth, and basic expressions.
+- Do not add expensive facial systems that are always active on low-end Android. Use scalable quality settings.
+- Keep facial controls compatible with future dialogue, expressions, and close-up inspection.
+- Do not claim facial morph targets exist unless they are actually implemented and connected.
+
+Validation:
+- Inspect Cam close-up and full-body from front, side, rear, and three-quarter views.
+- Check neutral, blink, gaze, and available expressions.
+- Check glasses on/off and multiple lighting conditions.
+- Compare against the user's supplied Cam reference images where available in the project.
+- Confirm no regression to skeleton, skinned meshes, weapon grip, or existing character controls.
+
+PHASE 4 — CHARACTER WORKSHOP FUNCTIONALITY
+Confirmed issues:
+- The weapon dropdown is hardcoded to only seven weapons even though the canonical catalog contains 17.
+- Sniper pose selection forces the M40A5 and does not restore the previous weapon selection.
+- The workshop currently lacks a properly connected Fire preview and an independent ADS preview.
+
+Requirements:
+- Generate the weapon selector dynamically from the canonical WEAPONS catalog. Do not maintain a second hardcoded list.
+- Include all 17 catalog weapons and group them clearly by category.
+- Ensure future catalog additions appear automatically without editing the workshop selector.
+- Preserve the user's selected weapon when changing poses. If a pose requires a compatible weapon, show a clear compatibility state and provide a reversible selection behavior; do not silently destroy the prior selection.
+- Add a functional Fire preview that triggers the existing safe in-game preview/recoil presentation state, updates the weapon/character pose coherently, and resets cleanly. Do not implement real-world firing instructions or engineering.
+- Add an independent ADS preview control that can be toggled without forcing a weapon swap or changing unrelated workshop state.
+- Keep the workshop preview isolated from campaign gameplay state and saved player state.
+- Ensure controls work on mobile touch screens and remain usable in landscape orientation.
+- Preserve existing animation speed, loop, scrub, and inspection controls.
+
+Validation:
+- Confirm all 17 weapons are selectable.
+- Confirm pose changes preserve or restore weapon selection correctly.
+- Confirm Fire preview and ADS preview work independently.
+- Confirm preview state resets and does not leak into campaign or saved gameplay state.
+
+PHASE 5 — PRESERVE AND VISUALLY VALIDATE FIRST-PERSON ADS
+The current source contains per-weapon sightAnchor/sightMeta data and computeAdsFpRootTransform(). Preserve this foundation.
+
+Requirements:
+- Trace the full ADS path from selected weapon and optic metadata through sightAnchor, eye relief, camera transform, weapon root, and first-person viewmodel.
+- Verify sight alignment visually, not only mathematically.
+- Check compatible iron sights, red dots, holographic sights, magnified optics, and other implemented optics.
+- Ensure the optic/reticle is centered and aligned with the camera's intended eye line.
+- Diagnose any apparent rightward shift or offset by checking coordinate spaces, camera placement, optic mounting position, and weapon root transforms.
+- Keep ADS independent from the workshop's pose selection.
+- Preserve hip-fire-to-ADS blending and avoid snapping.
+- Do not replace per-weapon anchor data with a universal fixed offset.
+- Keep the reticle readable and correctly positioned without obstructing the scene.
+
+Validation:
+- Add tests for transform math and metadata validity.
+- Capture in-engine first-person screenshots for representative weapon/optic combinations.
+- Check both portrait-independent landscape gameplay layout and mobile aspect ratios.
+- Clearly report any combinations that remain visually unverified.
+
+PHASE 6 — IMPROVE RELOAD AND HAND/WEAPON INTERACTION
+Confirmed technical concern: fpHandRig.ts still contains a generic hardcoded magazine position (magZ) rather than complete per-weapon interaction metadata.
+
+Requirements:
+- Replace generic magazine-hand positioning with per-weapon magazine interaction anchors or equivalent metadata.
+- Ensure each weapon's magazine release/removal/replacement choreography uses the correct visual location and orientation for that model.
+- Keep the magazine aligned with the hand during removal and insertion; prevent teleporting, floating, clipping, and abrupt parent changes.
+- Coordinate support-hand and firing-hand movement with the weapon's grip and magazine interaction points.
+- Keep first-person and third-person animation states synchronized where both views are represented.
+- Use weapon-specific animation profiles or data where required, but keep the system reusable.
+- Preserve ammunition/state synchronization and ensure preview animations do not alter campaign ammo.
+- Keep reload choreography visually convincing and consistent with the character's hand anatomy.
+
+Validation:
+- Test representative handgun, SMG, rifle, shotgun, precision rifle, and LMG reload previews.
+- Check magazine alignment throughout the entire animation, not just at start/end.
+- Add regression tests for state synchronization and preview isolation.
+
+PHASE 7 — ENVIRONMENT GRAPHICS AND MATERIAL QUALITY
+Build on the existing PBR terrain atlas, surface blending, wetness response, outdoor PMREM, and adaptive texture budgets. Do not discard the current graphics foundation.
+
+Requirements:
+- Improve material definition and surface variation for soil, mud, grass, gravel, rock, concrete, asphalt, wood, drywall, brick, glass, metal, and water.
+- Increase believable high-frequency detail without excessive tiling or noisy over-sharpening.
+- Improve roughness, normal/bump response, subtle color variation, weathering, edge wear, dirt accumulation, and wet-surface response.
+- Improve terrain transitions and biome boundaries; avoid obvious texture seams and stretched patterns.
+- Improve building materials, road surfaces, rocks, vegetation, and important close-up props.
+- Use consistent physically based material values and lighting response.
+- Improve foliage and ground contact so vegetation does not look pasted onto the terrain.
+- Improve water appearance and shoreline transitions while preserving the distinction between the stream and pond.
+- Improve indoor/outdoor lighting transitions and reflection quality.
+- Keep hero areas detailed while using appropriate distance-based detail and level-of-detail systems.
+- Avoid adding expensive screen-space effects by default if they jeopardize Android performance.
+- Do not substitute low-quality generic textures for existing hero assets.
+
+Validation:
+- Capture close-up and wide environmental views in clear, cloudy, rainy, foggy, wet, daytime, and nighttime conditions where supported.
+- Check material boundaries, tiling, texture resolution, and memory use.
+- Report which surfaces are genuinely improved and which remain procedural placeholders.
+
+PHASE 8 — ANDROID PERFORMANCE AND GRAPHICS SETTINGS
+Requirements:
+- Audit the actual quality-tier selection and ensure settings are wired to renderer behavior.
+- Ensure texture resolution, anisotropy, shadow resolution, reflection quality, vegetation density, draw distance, and other expensive features respond to the selected tier.
+- Make low/medium/high tiers predictable and safe for Android hardware.
+- Use device capabilities and renderer limits to prevent unsupported texture sizes or excessive memory allocation.
+- Use adaptive quality only where it is stable and explainable; avoid oscillating quality changes.
+- Ensure the game remains usable on lower-end Android devices while allowing higher settings on flagship devices.
+- Make sure graphics settings persist and are applied at runtime, not just displayed in the UI.
+- Keep the default profile conservative enough for initial Android testing.
+- Document expected tradeoffs and any feature that is not yet connected.
+
+Validation:
+- Run available performance benchmarks and record device/browser/GPU details when available.
+- Measure frame time, memory use, texture memory, and draw-call impact where tooling supports it.
+- Do not claim physical-device validation unless it was actually performed.
+- Clearly distinguish desktop/browser test results from Android-device results.
+
+PHASE 9 — TESTS, VISUAL QA, AND REGRESSION CONTROL
+- Add or update automated tests for weapon transform metadata, magazine rib bounds, weapon selector catalog coverage, pose selection preservation, ADS transform math, reload anchor validity, and preview-state isolation.
+- Run the complete existing test suite.
+- Run TypeScript type-check, lint, and production build.
+- Fix regressions introduced by this work.
+- Do not delete, weaken, skip, or rewrite tests merely to make them pass.
+- Create visual QA captures for Cam, third-person weapon poses, first-person ADS, magazine geometry, reload previews, and environmental materials when the environment supports screenshots.
+- Record test counts and exact commands/results.
+- Separate automated pass results from visual inspection and physical-device validation.
+- If a test cannot be run, state why instead of claiming success.
+
+PHASE 10 — FINAL REVIEW AND GITHUB
+Before finishing:
+- Review the complete diff for accidental changes, dead code, duplicated logic, hardcoded values, and unrelated modifications.
+- Confirm all existing weapon catalog entries remain present.
+- Confirm the existing ADS solver and anchors remain intact and functional.
+- Confirm campaign/gameplay state is isolated from workshop preview state.
+- Confirm no user changes were discarded.
+- Run final tests, type-check, lint, and production build.
+- If and only if the working tree is correct, tests/build pass, and there are no unresolved conflicts, commit the completed work and push to GitHub main.
+- Never force-push.
+- If any critical issue remains, do not push a broken build; report the blocker and preserve the work safely.
+
+FINAL REPORT FORMAT
+Return a concise but specific implementation report with:
+1. Exact starting and ending commit hashes.
+2. Files and major systems changed.
+3. Confirmed fixes completed for each phase.
+4. Tests run, exact pass/fail counts, and commands.
+5. Type-check, lint, and production build results.
+6. Visual QA performed and what was actually inspected.
+7. Android performance results, clearly distinguishing emulator/browser from physical device.
+8. Known limitations, remaining defects, and any unverified behavior.
+9. Whether changes were committed and pushed to main; include the exact commit hash and confirmation.
+10. Any work intentionally deferred and why.
+
+SUCCESS CRITERIA
+The task is complete only when the confirmed weapon-orientation and curved-magazine defects are addressed; Cam's face, beard, glasses, eyes, anatomy, and presentation are materially improved; all 17 weapons are available in the Character Workshop; pose selection no longer silently replaces the user's weapon; Fire and ADS previews are functional and independent; first-person ADS remains anchor-driven and visually checked; reload hand interactions use per-weapon metadata; environment materials are improved on top of the existing PBR foundation; Android quality settings are genuinely connected; and tests/build/visual QA results are honestly reported.
+
+Work methodically. Prioritize correctness and visual quality over rushing. Do not stop after writing a plan—implement the work, validate it, and provide the final report.

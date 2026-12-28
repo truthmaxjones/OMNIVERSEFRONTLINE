@@ -8,6 +8,13 @@ export function getHeroTextureSize(tier: TextureQualityTier, baseDesktop = 512):
   return baseDesktop;
 }
 
+function makeHeadlessTexture(colorSpace: THREE.ColorSpace = THREE.NoColorSpace): THREE.CanvasTexture {
+  const tex = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+  tex.colorSpace = colorSpace;
+  tex.needsUpdate = true;
+  return tex as unknown as THREE.CanvasTexture;
+}
+
 function seededNoise(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
@@ -96,6 +103,13 @@ export function createHeroSkinTextureBundle(
   tier: TextureQualityTier = 'medium',
   anisotropy = 4
 ): SkinTextureBundle {
+  if (typeof document === 'undefined') {
+    return {
+      albedoMap: makeHeadlessTexture(THREE.SRGBColorSpace),
+      normalMap: makeHeadlessTexture(THREE.NoColorSpace),
+      roughnessMap: makeHeadlessTexture(THREE.NoColorSpace),
+    };
+  }
   const size = getHeroTextureSize(tier, 512);
   const rand = seededNoise(918273);
 
@@ -121,96 +135,105 @@ export function createHeroSkinTextureBundle(
   hctx.fillStyle = '#808080';
   hctx.fillRect(0, 0, size, size);
 
-  // Mid-matte base roughness (~0.58 => 148)
-  rctx.fillStyle = 'rgb(148,148,148)';
+  // Natural organic skin matte roughness (~0.68 => 174; avoids waxy/plastic shine)
+  rctx.fillStyle = 'rgb(174,174,174)';
   rctx.fillRect(0, 0, size, size);
 
   // Regional skin tone variation (UV mapped on sculpted head: v=0 top of skull, v=1 chin)
-  // Top scalp cool-warm shaved follicle shading -> warm brow/cheekbones -> shaded jawline
   const scalpGrad = ctx.createLinearGradient(0, 0, 0, size);
-  scalpGrad.addColorStop(0.0, 'rgba(92, 74, 64, 0.24)');
-  scalpGrad.addColorStop(0.22, 'rgba(195, 152, 128, 0.08)');
-  scalpGrad.addColorStop(0.46, 'rgba(182, 98, 78, 0.16)'); // cheeks/nose vascular warmth
-  scalpGrad.addColorStop(0.68, 'rgba(96, 62, 46, 0.24)'); // lower face beard-root shadow
-  scalpGrad.addColorStop(1.0, 'rgba(72, 46, 34, 0.30)');
+  scalpGrad.addColorStop(0.0, 'rgba(98, 78, 66, 0.20)');
+  scalpGrad.addColorStop(0.22, 'rgba(195, 152, 128, 0.07)');
+  scalpGrad.addColorStop(0.45, 'rgba(178, 92, 74, 0.17)'); // cheeks/nose vascular warmth
+  scalpGrad.addColorStop(0.66, 'rgba(92, 56, 38, 0.26)'); // cheek/jaw beard-root transition
+  scalpGrad.addColorStop(1.0, 'rgba(64, 38, 26, 0.34)');
   ctx.fillStyle = scalpGrad;
   ctx.fillRect(0, 0, size, size);
 
   // Subtle cheekbone & nose bridge vascular rosiness on front face (u near 0.5)
   const cheekBloomL = ctx.createRadialGradient(size * 0.42, size * 0.54, 2, size * 0.42, size * 0.54, size * 0.11);
-  cheekBloomL.addColorStop(0, 'rgba(176, 74, 62, 0.22)');
+  cheekBloomL.addColorStop(0, 'rgba(176, 74, 62, 0.20)');
   cheekBloomL.addColorStop(1, 'rgba(176, 74, 62, 0)');
   ctx.fillStyle = cheekBloomL;
   ctx.fillRect(0, 0, size, size);
 
   const cheekBloomR = ctx.createRadialGradient(size * 0.58, size * 0.54, 2, size * 0.58, size * 0.54, size * 0.11);
-  cheekBloomR.addColorStop(0, 'rgba(176, 74, 62, 0.22)');
+  cheekBloomR.addColorStop(0, 'rgba(176, 74, 62, 0.20)');
   cheekBloomR.addColorStop(1, 'rgba(176, 74, 62, 0)');
   ctx.fillStyle = cheekBloomR;
   ctx.fillRect(0, 0, size, size);
 
   // Nose tip & bridge warmth
   const noseBloom = ctx.createRadialGradient(size * 0.5, size * 0.54, 2, size * 0.5, size * 0.54, size * 0.06);
-  noseBloom.addColorStop(0, 'rgba(185, 86, 72, 0.22)');
-  noseBloom.addColorStop(1, 'rgba(185, 86, 72, 0)');
+  noseBloom.addColorStop(0, 'rgba(182, 84, 68, 0.21)');
+  noseBloom.addColorStop(1, 'rgba(182, 84, 68, 0)');
   ctx.fillStyle = noseBloom;
   ctx.fillRect(0, 0, size, size);
 
-  // Eye socket & under-brow natural ambient occlusion tint
+  // Eye socket & under-brow natural ambient occlusion + subtle glabella crease
   for (const cx of [0.43, 0.57]) {
-    const eyeAo = ctx.createRadialGradient(size * cx, size * 0.465, 2, size * cx, size * 0.465, size * 0.068);
-    eyeAo.addColorStop(0, 'rgba(54, 34, 26, 0.36)');
+    const eyeAo = ctx.createRadialGradient(size * cx, size * 0.47, 2, size * cx, size * 0.47, size * 0.066);
+    eyeAo.addColorStop(0, 'rgba(54, 34, 26, 0.34)');
     eyeAo.addColorStop(1, 'rgba(54, 34, 26, 0)');
     ctx.fillStyle = eyeAo;
     ctx.fillRect(0, 0, size, size);
   }
 
   // Shaved side-scalp buzz/follicle shadow (matches Cam portrait shaved temples)
-  const follicleCount = Math.floor(size * 5.5);
+  const follicleCount = Math.floor(size * 6.5);
   for (let i = 0; i < follicleCount; i++) {
     const fx = rand() * size;
     const fy = rand() * size * 0.36;
     if (fy < size * 0.09 || Math.abs(fx / size - 0.5) > 0.12) {
-      ctx.fillStyle = 'rgba(64, 44, 34, 0.14)';
+      ctx.fillStyle = 'rgba(64, 44, 34, 0.15)';
       ctx.fillRect(fx, fy, 1.5, 1.5);
     }
   }
 
-  // Organic skin mottling + fine micro-pores across entire surface
-  const mottleCount = Math.floor(size * 1.4);
+  // Subtle lower-cheek & sideburn auburn stubble transition into beard line
+  const stubbleCount = Math.floor(size * 4.2);
+  for (let i = 0; i < stubbleCount; i++) {
+    const sx = size * (0.28 + rand() * 0.44);
+    const sy = size * (0.56 + rand() * 0.34);
+    ctx.fillStyle = rand() > 0.4 ? 'rgba(92, 46, 24, 0.18)' : 'rgba(64, 32, 18, 0.14)';
+    ctx.fillRect(sx, sy, 1.4, 1.8);
+  }
+
+  // Organic skin mottling, subtle outdoor weathering freckles & fine micro-pores
+  const mottleCount = Math.floor(size * 1.8);
   for (let i = 0; i < mottleCount; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const rad = 2 + rand() * 8;
-    const warm = rand() > 0.48;
-    ctx.fillStyle = warm ? 'rgba(198, 122, 92, 0.035)' : 'rgba(122, 108, 96, 0.032)';
+    const rad = 2 + rand() * 7;
+    const warm = rand() > 0.46;
+    ctx.fillStyle = warm ? 'rgba(196, 118, 86, 0.038)' : 'rgba(116, 102, 90, 0.035)';
     ctx.beginPath();
     ctx.arc(x, y, rad, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  const poreCount = Math.floor(size * 14);
+  const poreCount = Math.floor(size * 16);
   for (let i = 0; i < poreCount; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const r = 0.7 + rand() * 1.3;
-    const dark = rand() > 0.35;
-    hctx.fillStyle = dark ? 'rgba(92,92,92,0.45)' : 'rgba(162,162,162,0.3)';
+    const dark = rand() > 0.34;
+    hctx.fillStyle = dark ? 'rgba(88,88,88,0.48)' : 'rgba(166,166,166,0.32)';
     hctx.fillRect(x, y, r, r);
 
-    const rv = Math.round(132 + rand() * 44);
-    rctx.fillStyle = `rgba(${rv},${rv},${rv},0.28)`;
+    const rv = Math.round(154 + rand() * 48);
+    rctx.fillStyle = `rgba(${rv},${rv},${rv},0.32)`;
     rctx.fillRect(x, y, r * 1.6, r * 1.6);
   }
 
-  // Subtle forehead expression micro-lines & T-zone sheen
+  // Restrained T-zone sheen (realistic oil balance ~0.55 roughness, never plastic)
   const tZone = rctx.createRadialGradient(size * 0.5, size * 0.44, 4, size * 0.5, size * 0.44, size * 0.16);
-  tZone.addColorStop(0, 'rgba(112,112,112,0.65)'); // slightly lower roughness (~0.44)
-  tZone.addColorStop(1, 'rgba(148,148,148,0)');
+  tZone.addColorStop(0, 'rgba(138,138,138,0.52)');
+  tZone.addColorStop(1, 'rgba(174,174,174,0)');
   rctx.fillStyle = tZone;
   rctx.fillRect(0, 0, size, size);
 
-  hctx.strokeStyle = 'rgba(104,104,104,0.28)';
+  // Subtle forehead expression micro-lines & glabella furrow relief
+  hctx.strokeStyle = 'rgba(100,100,100,0.32)';
   hctx.lineWidth = Math.max(1, size / 256);
   for (let row = 0; row < 3; row++) {
     const wy = size * (0.31 + row * 0.025);
@@ -219,12 +242,18 @@ export function createHeroSkinTextureBundle(
     hctx.quadraticCurveTo(size * 0.5, wy - size * 0.008, size * 0.58, wy);
     hctx.stroke();
   }
+  for (const gx of [0.485, 0.515]) {
+    hctx.beginPath();
+    hctx.moveTo(size * gx, size * 0.39);
+    hctx.lineTo(size * gx, size * 0.445);
+    hctx.stroke();
+  }
 
   const albedoMap = new THREE.CanvasTexture(albedoCanvas);
   albedoMap.colorSpace = THREE.SRGBColorSpace;
   albedoMap.anisotropy = anisotropy;
 
-  const normalMap = heightCanvasToNormalTexture(heightCanvas, 1.35, 1, 1, anisotropy);
+  const normalMap = heightCanvasToNormalTexture(heightCanvas, 1.5, 1, 1, anisotropy);
 
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
   roughnessMap.colorSpace = THREE.NoColorSpace;
@@ -268,6 +297,13 @@ export function createBeardHairCardTextures(
   tier: TextureQualityTier = 'medium',
   anisotropy = 4
 ): BeardCardTextureBundle {
+  if (typeof document === 'undefined') {
+    return {
+      albedoMap: makeHeadlessTexture(THREE.SRGBColorSpace),
+      alphaMap: makeHeadlessTexture(THREE.NoColorSpace),
+      normalMap: makeHeadlessTexture(THREE.NoColorSpace),
+    };
+  }
   const size = getHeroTextureSize(tier, 512);
   const rand = seededNoise(448821);
 
@@ -392,6 +428,13 @@ export function createTacticalFabricBundle(
   tier: TextureQualityTier = 'medium',
   anisotropy = 4
 ): FabricTextureBundle {
+  if (typeof document === 'undefined') {
+    return {
+      albedoMap: makeHeadlessTexture(THREE.SRGBColorSpace),
+      normalMap: makeHeadlessTexture(THREE.NoColorSpace),
+      roughnessMap: makeHeadlessTexture(THREE.NoColorSpace),
+    };
+  }
   const size = getHeroTextureSize(tier, 512);
   const rand = seededNoise(style === 'multicam' ? 77112 : style === 'cordura' ? 55101 : 33201);
 
@@ -535,6 +578,9 @@ export function createTacticalFabricBundle(
  * reverse-field military patch matching Cam Jones's left shoulder in the references).
  */
 export function createUsFlagPatchTexture(anisotropy = 4): THREE.CanvasTexture {
+  if (typeof document === 'undefined') {
+    return makeHeadlessTexture(THREE.SRGBColorSpace);
+  }
   const w = 256;
   const h = 144;
   const c = document.createElement('canvas');

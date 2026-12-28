@@ -200,6 +200,79 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <option value={0}>Uncapped</option>
                   </select>
                 </div>
+
+                <div>
+                  <label htmlFor="veg-density" className="block text-[#9aa5ac] mb-1">Vegetation Density</label>
+                  <select
+                    id="veg-density"
+                    value={graphics.vegetationDensity}
+                    onChange={(e) =>
+                      patchGraphics({
+                        vegetationDensity: e.target.value as GraphicsSettings['vegetationDensity'],
+                      })
+                    }
+                    className="w-full bg-[#1a2125] border border-[#b8a98a]/25 px-2.5 py-2 text-[#eef0f2]"
+                  >
+                    <option value="low">Low (Mobile Forest Budget)</option>
+                    <option value="medium">Medium (Balanced Woodland)</option>
+                    <option value="high">High (Dense Appalachian)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="tex-qual" className="block text-[#9aa5ac] mb-1">Texture Quality</label>
+                  <select
+                    id="tex-qual"
+                    value={graphics.textureQuality ?? (graphics.preset === 'low' ? 'low' : graphics.preset === 'high' ? 'high' : 'medium')}
+                    onChange={(e) =>
+                      patchGraphics({
+                        textureQuality: e.target.value as NonNullable<GraphicsSettings['textureQuality']>,
+                      })
+                    }
+                    className="w-full bg-[#1a2125] border border-[#b8a98a]/25 px-2.5 py-2 text-[#eef0f2]"
+                  >
+                    <option value="low">Low (256px · Mobile VRAM)</option>
+                    <option value="medium">Medium (384px)</option>
+                    <option value="high">High (512px · Clamped)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="aniso-lvl" className="block text-[#9aa5ac] mb-1">Anisotropic Filtering</label>
+                  <select
+                    id="aniso-lvl"
+                    value={graphics.anisotropy ?? (graphics.preset === 'low' ? 2 : graphics.preset === 'high' ? 8 : 4)}
+                    onChange={(e) =>
+                      patchGraphics({
+                        anisotropy: parseInt(e.target.value, 10) as NonNullable<GraphicsSettings['anisotropy']>,
+                      })
+                    }
+                    className="w-full bg-[#1a2125] border border-[#b8a98a]/25 px-2.5 py-2 text-[#eef0f2]"
+                  >
+                    <option value={1}>1x (Off)</option>
+                    <option value={2}>2x (Mobile Crisp)</option>
+                    <option value={4}>4x (Balanced)</option>
+                    <option value={8}>8x (Sharp Grazing)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="facial-det" className="block text-[#9aa5ac] mb-1">Facial Morph Detail</label>
+                  <select
+                    id="facial-det"
+                    value={graphics.facialDetail ?? (graphics.preset === 'low' ? 'low' : graphics.preset === 'high' ? 'high' : 'medium')}
+                    onChange={(e) =>
+                      patchGraphics({
+                        facialDetail: e.target.value as NonNullable<GraphicsSettings['facialDetail']>,
+                      })
+                    }
+                    className="w-full bg-[#1a2125] border border-[#b8a98a]/25 px-2.5 py-2 text-[#eef0f2]"
+                  >
+                    <option value="low">Low (Blink & Core Pose)</option>
+                    <option value="medium">Medium (Standard Expressions)</option>
+                    <option value="high">High (Full Morph Rig)</option>
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">

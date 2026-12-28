@@ -39,6 +39,7 @@ export interface ProvingGroundsWorld {
   overlookBeacon: THREE.Mesh;
   sunriseDisc: THREE.Mesh;
   vegetationMeshes: THREE.InstancedMesh[];
+  setVegetationDensity: (density: 'low' | 'medium' | 'high') => void;
   setSkyColors: (zenithHex: number, horizonHex: number, groundHex: number) => void;
   update: (dt: number, elapsed: number, playerPos: THREE.Vector3, interiorStreaming: boolean, viewDistance: number) => number;
   dispose: () => void;
@@ -1043,6 +1044,24 @@ export function buildProvingGroundsWorld(
   root.add(waterPondMesh);
   registerShootable(waterPondMesh, 'water', { id: 'pond_water' });
 
+  // Soft shoreline sediment / shallow foam transition collar around the pond bank
+  const shoreCollarMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x3b3528,
+      roughness: 0.32,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+    })
+  );
+  const shoreCollar = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(WATER_POND_CENTER.radius - 0.3, WATER_POND_CENTER.radius + 2.3, 40)).rotateX(-Math.PI / 2),
+    shoreCollarMat
+  );
+  shoreCollar.position.set(WATER_POND_CENTER.x, WATER_POND_CENTER.surfaceY + 0.03, WATER_POND_CENTER.z);
+  root.add(shoreCollar);
+
   // Wooden shoreline dock extending into the pond
   const dock = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.18, 6.2)), woodMat);
   dock.position.set(WATER_POND_CENTER.x + 11.5, WATER_POND_CENTER.surfaceY + 0.26, WATER_POND_CENTER.z - 2);
@@ -1094,9 +1113,10 @@ export function buildProvingGroundsWorld(
   root.add(deckGroup);
 
   // --- 9. MULTI-SPECIES APPALACHIAN FOREST (FLUTED CONIFERS + BROADLEAF HARDWOODS + UNDERSTORY) ---
-  const treeTargetCount = vegetationDensity === 'low' ? 84 : vegetationDensity === 'medium' ? 148 : 225;
-  const rockCount = vegetationDensity === 'low' ? 38 : 72;
-  const understoryCount = vegetationDensity === 'low' ? 65 : vegetationDensity === 'medium' ? 115 : 175;
+  // Allocate max high-density pool once, then dynamically adjust InstancedMesh.count via setVegetationDensity()
+  const treeTargetCount = 225;
+  const rockCount = 72;
+  const understoryCount = 175;
 
   let seed = 4201;
   const nextRand = () => {
@@ -1381,6 +1401,22 @@ export function buildProvingGroundsWorld(
   root.add(rockInst);
   vegetationMeshes.push(rockInst);
 
+  const setVegetationDensity = (density: 'low' | 'medium' | 'high') => {
+    const ratio = density === 'low' ? 0.38 : density === 'medium' ? 0.66 : 1.0;
+    const pineVisible = Math.max(12, Math.round(pineCount * ratio));
+    const hwVisible = Math.max(8, Math.round(hwCount * ratio));
+    const shrubVisible = Math.max(20, Math.round(shrubPositions.length * ratio));
+    const rockVisible = Math.max(28, Math.round(rockCount * (density === 'low' ? 0.55 : density === 'medium' ? 0.8 : 1.0)));
+    pineTrunkInst.count = pineVisible;
+    pineLowInst.count = pineVisible;
+    pineHighInst.count = pineVisible;
+    hwTrunkInst.count = hwVisible;
+    hwCanopyInst.count = hwVisible;
+    understoryInst.count = shrubVisible;
+    rockInst.count = rockVisible;
+  };
+  setVegetationDensity(vegetationDensity);
+
   // --- 10. FACILITY PERIMETER FLOODLIGHTS (for Dusk/Night visibility, capped <= 4 PointLights!) ---
   const lightPositions: Array<[number, number, number]> = [
     [0, 6.5, -10], // Command tower front
@@ -1564,6 +1600,7 @@ export function buildProvingGroundsWorld(
     overlookBeacon,
     sunriseDisc,
     vegetationMeshes,
+    setVegetationDensity,
     setSkyColors,
     update(dt, elapsed, playerPos, interiorStreaming, viewDistance) {
       // Animate stream flow UV & pond subtle shimmer

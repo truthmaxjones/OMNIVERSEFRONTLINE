@@ -12,6 +12,13 @@ import {
 } from '../materials/heroTextures';
 import { computeM4A1LayoutAnchors, M4A1_EXTERIOR_SPEC } from './m4a1Spec';
 import { buildActiveSightMeta } from './sightAlignment';
+import {
+  buildCurvedMagazineShape,
+  computeCurvedMagazineFloorplate,
+  computeSafeMagazineRib,
+  CurvedMagazineParams,
+  evaluateCurvedMagazineProfile,
+} from './curvedMagazineProfile';
 import type { BuiltWeaponRig } from './weaponBuilder';
 
 /**
@@ -1058,83 +1065,85 @@ export function buildHeroM4A1(
   const magWidth = M4A1_EXTERIOR_SPEC.stanagMagWidthM;
 
   // Authentic straight-upper -> gently curved lower STANAG side profile (Z, Y)
-  const magShape = new THREE.Shape();
   const magTopY = 0.012;
   const magFrontTopZ = 0.091;
   const magBackTopZ = magFrontTopZ - magDepth;
   const magStraightDrop = 0.054;
   const curveForwardZ = isExt ? 0.046 : 0.028;
 
-  magShape.moveTo(magBackTopZ, magTopY);
-  magShape.lineTo(magFrontTopZ, magTopY);
-  magShape.lineTo(magFrontTopZ, magTopY - magStraightDrop);
-  magShape.quadraticCurveTo(
-    magFrontTopZ + curveForwardZ * 0.42,
-    magTopY - magH * 0.62,
-    magFrontTopZ + curveForwardZ,
-    magTopY - magH
-  );
-  magShape.lineTo(magBackTopZ + curveForwardZ * 1.08, magTopY - magH + 0.012);
-  magShape.quadraticCurveTo(
-    magBackTopZ + curveForwardZ * 0.44,
-    magTopY - magH * 0.6,
-    magBackTopZ,
-    magTopY - magStraightDrop
-  );
-  magShape.closePath();
+  const magParams: CurvedMagazineParams = {
+    topY: magTopY,
+    magH,
+    magD: magDepth,
+    magW: magWidth,
+    mz: (magFrontTopZ + magBackTopZ) * 0.5,
+    curveZ: curveForwardZ,
+    straightDrop: magStraightDrop,
+  };
+  const magShape = buildCurvedMagazineShape(magParams);
 
   const magBodyMesh = new THREE.Mesh(
     trackGeo(extrudeSideProfile(magShape, magWidth, 0.0014, 0.0012, 2)),
     isPmag ? smoothPolymerMat : stanagMagMat
   );
+  magBodyMesh.name = 'magazine_body';
   magGroup.add(magBodyMesh);
 
-  // Stamped vertical stiffening ribs on both sides of STANAG mag (visible in Colt photo!)
+  // Stamped vertical stiffening ribs on both sides of STANAG mag (derived from curve profile)
   if (!isPmag) {
+    const midSample = evaluateCurvedMagazineProfile(magParams, 0.58);
     for (const side of [-1, 1]) {
       const ribBack = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.0022, magH * 0.66, 0.012)),
+        trackGeo(new THREE.BoxGeometry(0.0022, magH * 0.54, 0.010)),
         stanagMagMat
       );
-      ribBack.position.set(side * (magWidth * 0.5), magTopY - magH * 0.56, magBackTopZ + 0.016 + curveForwardZ * 0.35);
-      ribBack.rotation.x = -0.17;
+      ribBack.name = `magazine_rib_stanag_back_${side > 0 ? 'l' : 'r'}`;
+      ribBack.position.set(side * (magWidth * 0.5), midSample.y, midSample.rearZ + 0.015);
+      ribBack.rotation.x = midSample.ribRotationX;
       const ribFront = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.0022, magH * 0.66, 0.01)),
+        trackGeo(new THREE.BoxGeometry(0.0022, magH * 0.54, 0.009)),
         stanagMagMat
       );
-      ribFront.position.set(side * (magWidth * 0.5), magTopY - magH * 0.56, magFrontTopZ - 0.012 + curveForwardZ * 0.35);
-      ribFront.rotation.x = -0.17;
+      ribFront.name = `magazine_rib_stanag_front_${side > 0 ? 'l' : 'r'}`;
+      ribFront.position.set(side * (magWidth * 0.5), midSample.y, midSample.frontZ - 0.013);
+      ribFront.rotation.x = midSample.ribRotationX;
       magGroup.add(ribBack, ribFront);
     }
   } else {
-    // PMAG polymer waffle ribs & round-count brass indicator window
+    // PMAG polymer waffle ribs strictly constrained inside the curved magazine envelope
     for (let i = 0; i < 4; i++) {
+      const frac = 0.36 + i * 0.145;
+      const ribSpec = computeSafeMagazineRib(magParams, frac, 0.0052, 0.0045);
       const rib = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(magWidth + 0.003, 0.0055, magDepth * 0.94)),
+        trackGeo(new THREE.BoxGeometry(magWidth + 0.0028, ribSpec.heightY, ribSpec.depthZ)),
         polymerMat
       );
-      rib.position.set(0, magTopY - 0.068 - i * 0.026, magBackTopZ + magDepth * 0.5 + i * 0.005);
-      rib.rotation.x = -0.18;
+      rib.name = `magazine_rib_${i + 1}`;
+      rib.position.set(0, ribSpec.y, ribSpec.z);
+      rib.rotation.x = ribSpec.rotationX;
       magGroup.add(rib);
     }
+    const winSample = evaluateCurvedMagazineProfile(magParams, 0.58);
     for (const side of [-1, 1]) {
       const win = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.002, 0.048, 0.011)),
+        trackGeo(new THREE.BoxGeometry(0.002, 0.044, 0.010)),
         brassMat
       );
-      win.position.set(side * (magWidth * 0.5 + 0.0008), magTopY - 0.105, magBackTopZ + 0.036);
-      win.rotation.x = -0.17;
+      win.position.set(side * (magWidth * 0.5 + 0.0008), winSample.y, winSample.centerZ + 0.003);
+      win.rotation.x = winSample.ribRotationX;
       magGroup.add(win);
     }
   }
 
-  // Angled floorplate / basepad
+  // Angled floorplate / basepad seated cleanly on bottom curve edge
+  const fpSpec = computeCurvedMagazineFloorplate(magParams);
   const basePlate = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(magWidth + 0.0038, isPmag ? 0.011 : 0.0055, magDepth + 0.004)),
+    trackGeo(new THREE.BoxGeometry(magWidth + 0.0038, isPmag ? 0.0105 : 0.0055, fpSpec.depthZ)),
     isPmag ? polymerMat : steelMat
   );
-  basePlate.position.set(0, magTopY - magH + 0.005, magBackTopZ + magDepth * 0.5 + curveForwardZ);
-  basePlate.rotation.x = -0.21;
+  basePlate.name = 'magazine_floorplate';
+  basePlate.position.set(0, fpSpec.y, fpSpec.z);
+  basePlate.rotation.x = fpSpec.rotationX;
   magGroup.add(basePlate);
 
   // =========================================================================

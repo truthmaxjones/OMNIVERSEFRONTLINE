@@ -23,6 +23,8 @@ export interface FpHandUpdateInput {
   leftHandReloadBlend01: number;
   boltCycle01: number;
   isAiming: boolean;
+  magDrop01?: number;
+  feedCoverOpen01?: number;
 }
 
 export interface FpHandAuditSnapshot {
@@ -30,16 +32,117 @@ export interface FpHandAuditSnapshot {
   leftHandPos: [number, number, number];
   rightAnchorPos: [number, number, number];
   leftAnchorPos: [number, number, number];
+  magAnchorPos: [number, number, number];
   rightForearmLengthM: number;
   leftForearmLengthM: number;
   detachedPrimitiveCount: number;
 }
 
+export interface WeaponReloadInteractionMeta {
+  /** Ergonomic left-hand offset from weapon.magAnchor in weapon-local space (+Z forward, +Y up) */
+  magGrabOffsetLocal: [number, number, number];
+  /** Left-hand target for action/charging/feed-cover manipulation in weapon-local space */
+  actionPointLocal: [number, number, number];
+  /** Vertical travel in meters when following a dropping detachable magazine */
+  magDropFollowM: number;
+  /** Whether the hand tracks the dropping magazine (false for tubular shotguns) */
+  tracksMagDrop: boolean;
+}
+
+export function getWeaponReloadInteractionMeta(
+  weaponId: string,
+  category: WeaponCategory,
+  reloadStyle: WeaponReloadStyle
+): WeaponReloadInteractionMeta {
+  if (category === 'handgun') {
+    return {
+      magGrabOffsetLocal: [0.008, -0.048, -0.008],
+      actionPointLocal: [0.012, 0.022, -0.024],
+      magDropFollowM: 0.14,
+      tracksMagDrop: true,
+    };
+  }
+  if (reloadStyle === 'shotgun_pump' || reloadStyle === 'shotgun_auto') {
+    // Under-receiver shell loading gate sits just forward of trigger guard (behind forend tube)
+    return {
+      magGrabOffsetLocal: [0.012, -0.042, -0.175],
+      actionPointLocal: [0.016, 0.012, 0.045],
+      magDropFollowM: 0,
+      tracksMagDrop: false,
+    };
+  }
+  if (reloadStyle === 'lmg_belt') {
+    // M240B: left-side belt ammo box + hinged top feed cover latch
+    return {
+      magGrabOffsetLocal: [0.024, -0.036, 0.0],
+      actionPointLocal: [0.014, 0.092, 0.018],
+      magDropFollowM: 0.14,
+      tracksMagDrop: true,
+    };
+  }
+  if (reloadStyle === 'lmg_mag' || weaponId === 'ak12') {
+    // RPK / AK-12 rock-and-lock curved magazine + right-side charging handle reach
+    return {
+      magGrabOffsetLocal: [0.012, -0.088, 0.014],
+      actionPointLocal: [-0.032, 0.032, 0.025],
+      magDropFollowM: 0.16,
+      tracksMagDrop: true,
+    };
+  }
+  if (weaponId === 'hk_mp5a3') {
+    // MP5 curved magazine + iconic forward left-side cocking handle slap
+    return {
+      magGrabOffsetLocal: [0.010, -0.068, 0.008],
+      actionPointLocal: [0.026, 0.038, 0.215],
+      magDropFollowM: 0.13,
+      tracksMagDrop: true,
+    };
+  }
+  if (weaponId === 'hk_mp7a2') {
+    // MP7 grip-well magazine + rear charging handle
+    return {
+      magGrabOffsetLocal: [0.010, -0.056, -0.006],
+      actionPointLocal: [0.018, 0.036, -0.068],
+      magDropFollowM: 0.14,
+      tracksMagDrop: true,
+    };
+  }
+  if (weaponId === 'fn_scar_h') {
+    // SCAR-H straight 7.62 box mag + left-side reciprocating charging handle
+    return {
+      magGrabOffsetLocal: [0.010, -0.072, 0.0],
+      actionPointLocal: [0.034, 0.042, 0.115],
+      magDropFollowM: 0.15,
+      tracksMagDrop: true,
+    };
+  }
+  if (weaponId === 'm40a5') {
+    // M40A5 detachable 5-rd box mag + right-side bolt confirm
+    return {
+      magGrabOffsetLocal: [0.010, -0.056, 0.0],
+      actionPointLocal: [0.016, 0.028, 0.020],
+      magDropFollowM: 0.12,
+      tracksMagDrop: true,
+    };
+  }
+  // AR-15 / HK416 / M27 / M110 / UMP45 standard magazine well + left-side bolt release slap
+  return {
+    magGrabOffsetLocal: [0.010, -0.068, 0.004],
+    actionPointLocal: [0.026, 0.026, 0.038],
+    magDropFollowM: 0.14,
+    tracksMagDrop: true,
+  };
+}
+
 const _vGrip = new THREE.Vector3();
 const _vFore = new THREE.Vector3();
+const _vMag = new THREE.Vector3();
+const _vAction = new THREE.Vector3();
 const _vShoulderR = new THREE.Vector3();
 const _vShoulderL = new THREE.Vector3();
 const _vTargetL = new THREE.Vector3();
+const _vReloadL = new THREE.Vector3();
+const _vPouchL = new THREE.Vector3();
 const _vDelta = new THREE.Vector3();
 const _vMid = new THREE.Vector3();
 const _vUp = new THREE.Vector3(0, 1, 0);
@@ -102,9 +205,9 @@ function buildTacticalGlovedHand(
 
 /**
  * Articulated First-Person Tactical Arm & Gloved Hand Rig.
- * Replaces legacy detached floating BoxGeometry primitives by dynamically anchoring
- * both sculpted gloved hands and continuous tapered forearms to the active weapon's
- * gripAnchor and foregripAnchor in fpRoot space.
+ * Dynamically anchors both sculpted gloved hands and continuous tapered forearms
+ * to the active weapon's gripAnchor, foregripAnchor, and per-weapon magAnchor /
+ * action interaction points in fpRoot space.
  */
 export class FpHandRig {
   public readonly root = new THREE.Group();
@@ -120,6 +223,7 @@ export class FpHandRig {
 
   private lastRightAnchor: [number, number, number] = [0, 0, 0];
   private lastLeftAnchor: [number, number, number] = [0, 0, 0];
+  private lastMagAnchor: [number, number, number] = [0, 0, 0];
   private lastForearmLenR = 0.32;
   private lastForearmLenL = 0.34;
 
@@ -203,15 +307,22 @@ export class FpHandRig {
   }
 
   /**
-   * Computes weapon-local anchor position in fpRoot space (accounting for fpWeapon.root rotation.y = PI).
+   * Computes weapon-local coordinate in fpRoot space (accounting for fpWeapon.root rotation/scale/position).
    */
-  private resolveAnchorInFpSpace(anchor: THREE.Object3D, weaponRoot: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
-    // weaponRoot is mounted directly under fpRoot with rotation.y = Math.PI, position (0,0,0), scale 1
-    out.copy(anchor.position);
+  private resolveLocalPointInFpSpace(
+    localPos: THREE.Vector3,
+    weaponRoot: THREE.Object3D,
+    out: THREE.Vector3
+  ): THREE.Vector3 {
+    out.copy(localPos);
     out.applyQuaternion(weaponRoot.quaternion);
     out.multiply(weaponRoot.scale);
     out.add(weaponRoot.position);
     return out;
+  }
+
+  private resolveAnchorInFpSpace(anchor: THREE.Object3D, weaponRoot: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
+    return this.resolveLocalPointInFpSpace(anchor.position, weaponRoot, out);
   }
 
   private positionForearmBetween(mesh: THREE.Mesh, wristPos: THREE.Vector3, shoulderPos: THREE.Vector3): number {
@@ -233,8 +344,30 @@ export class FpHandRig {
     }
     this.root.visible = true;
 
+    const reloadMeta = getWeaponReloadInteractionMeta(input.weaponId, input.category, input.reloadStyle);
     this.resolveAnchorInFpSpace(input.weapon.gripAnchor, input.weapon.root, _vGrip);
     this.resolveAnchorInFpSpace(input.weapon.foregripAnchor, input.weapon.root, _vFore);
+
+    // Derive exact magazine/ammo interaction anchor directly from weapon.magAnchor + per-weapon ergonomic grab offset
+    _vDelta
+      .copy(input.weapon.magAnchor.position)
+      .add(
+        _vMid.set(
+          reloadMeta.magGrabOffsetLocal[0],
+          reloadMeta.magGrabOffsetLocal[1],
+          reloadMeta.magGrabOffsetLocal[2]
+        )
+      );
+    this.resolveLocalPointInFpSpace(_vDelta, input.weapon.root, _vMag);
+    this.lastMagAnchor = [_vMag.x, _vMag.y, _vMag.z];
+
+    // Derive weapon-specific charging handle / feed cover / bolt release point in fpRoot space
+    _vDelta.set(
+      reloadMeta.actionPointLocal[0],
+      reloadMeta.actionPointLocal[1],
+      reloadMeta.actionPointLocal[2]
+    );
+    this.resolveLocalPointInFpSpace(_vDelta, input.weapon.root, _vAction);
 
     // Slight pistol cup-hand ergonomics so left hand cleanly supports handgun grip without clipping forward
     const isHandgun = input.category === 'handgun';
@@ -259,117 +392,85 @@ export class FpHandRig {
     }
     this.handR.rotation.set(isHandgun ? 0.16 : 0.24, 0, -0.08);
 
-    // Left hand choreography: locked to foregripAnchor normally, smoothly choreographed during reload
+    // Left hand choreography: locked to foregripAnchor normally, driven by weapon.magAnchor + actionPoint during reload
     _vTargetL.copy(_vFore);
     if (input.leftHandReloadBlend01 > 0.01) {
       const p = THREE.MathUtils.clamp(input.reloadProgress01, 0, 1);
       const b = THREE.MathUtils.clamp(input.leftHandReloadBlend01, 0, 1);
-      const magZ = isHandgun ? _vGrip.z : -0.065;
-      const magY = isHandgun ? _vGrip.y - 0.06 : -0.095;
+      const magDrop = THREE.MathUtils.clamp(input.magDrop01 ?? 0, 0, 1);
 
-      let ox = 0;
-      let oy = 0;
-      let oz = 0;
+      // Chest pouch fetch point relative to each weapon's magAnchor
+      _vPouchL.set(_vMag.x - 0.055, _vMag.y - 0.135, _vMag.z + 0.065);
+      _vReloadL.copy(_vFore);
+
       if (input.reloadStyle === 'shotgun_pump' || input.reloadStyle === 'shotgun_auto') {
-        // Multi-shell under-receiver loading oscillation -> final rack
-        const shellWave = Math.sin(p * Math.PI * 5.0);
-        ox = -0.02;
-        oy = -0.055 + Math.abs(shellWave) * 0.035;
-        oz = (magZ - _vFore.z) * (p < 0.8 ? 0.85 : (1 - p) * 4.0);
-      } else if (input.reloadStyle === 'lmg_belt') {
-        // Belt-fed GPMG (M240B): lift hinged top feed cover -> detach spent box -> seat fresh belt pouch & drape linked brass -> slam cover shut -> return to handguard
-        if (p < 0.22) {
-          // Reach up over receiver top to lift hinged feed cover
-          const u = p / 0.22;
-          ox = -0.01 * u;
-          oy = (0.095 - _vFore.y) * u;
-          oz = (-0.06 - _vFore.z) * u;
-        } else if (p < 0.40) {
-          // Drop down to under-receiver ammo box & detach
-          const u = (p - 0.22) / 0.18;
-          ox = -0.035 * u;
-          oy = (0.095 - _vFore.y) * (1 - u) + (magY - 0.04 - _vFore.y) * u;
-          oz = (-0.06 - _vFore.z) * (1 - u) + (magZ - _vFore.z) * u;
-        } else if (p < 0.56) {
-          // Pull fresh belt pouch from rig
-          const u = (p - 0.40) / 0.16;
-          ox = -0.055 * Math.sin(u * Math.PI);
-          oy = magY - 0.04 - _vFore.y - 0.12 * Math.sin(u * Math.PI);
-          oz = magZ - _vFore.z + 0.05 * Math.sin(u * Math.PI);
-        } else if (p < 0.72) {
-          // Seat fresh ammo box and sweep brass belt across left feed tray
-          const u = (p - 0.56) / 0.16;
-          ox = -0.035 * (1 - u * 0.65);
-          oy = (magY - 0.04 - _vFore.y) * (1 - u) + (0.055 - _vFore.y) * u;
-          oz = (magZ - _vFore.z) * (1 - u * 0.25);
-        } else if (p < 0.88) {
-          // Slam hinged top feed cover shut from above
-          const u = (p - 0.72) / 0.16;
-          ox = -0.01 * (1 - u);
-          oy = (0.095 - _vFore.y) * (1 - u * 0.85);
-          oz = (-0.06 - _vFore.z) * (1 - u * 0.5);
+        // Multi-shell under-receiver loading port oscillation anchored to weapon.magAnchor -> final forend rack
+        if (p < 0.82) {
+          const shellWave = Math.sin((p / 0.82) * Math.PI * 4.0);
+          const insertAlpha = Math.max(0, shellWave);
+          const approach = Math.min(1, p / 0.14);
+          _vReloadL.lerpVectors(_vFore, _vMag, approach);
+          _vReloadL.y -= (1 - insertAlpha) * 0.048;
+          _vReloadL.x -= (1 - insertAlpha) * 0.018;
         } else {
-          // Return smoothly to heavy handguard foregrip
-          const u = (p - 0.88) / 0.12;
-          ox = -0.015 * (1 - u);
-          oy = 0.018 * (1 - u);
-          oz = (-0.06 - _vFore.z) * 0.5 * (1 - u);
+          const u = (p - 0.82) / 0.18;
+          _vReloadL.lerpVectors(_vMag, _vFore, u);
+          _vReloadL.z += Math.sin(u * Math.PI) * 0.045;
         }
-      } else if (input.reloadStyle === 'lmg_mag') {
-        // RPK heavy curved 45-rd / 75-rd drum rock-and-lock choreography
-        if (p < 0.36) {
-          const u = p / 0.36;
-          ox = -0.018 * u;
-          oy = (magY - 0.025 - _vFore.y) * u;
-          oz = (magZ - _vFore.z) * u;
+      } else if (input.reloadStyle === 'lmg_belt') {
+        // Belt-fed GPMG (M240B): lift hinged top feed cover (_vAction) -> detach spent box (_vMag) -> fresh pouch -> seat box -> slam cover -> foregrip
+        if (p < 0.22) {
+          const u = p / 0.22;
+          _vReloadL.lerpVectors(_vFore, _vAction, u);
+        } else if (p < 0.40) {
+          const u = (p - 0.22) / 0.18;
+          _vReloadL.lerpVectors(_vAction, _vMag, u);
+          _vReloadL.y -= magDrop * reloadMeta.magDropFollowM * 0.55;
         } else if (p < 0.56) {
-          const u = (p - 0.36) / 0.20;
-          ox = -0.052 * Math.sin(u * Math.PI);
-          oy = magY - 0.025 - _vFore.y - 0.125 * Math.sin(u * Math.PI);
-          oz = magZ - _vFore.z + 0.065 * Math.sin(u * Math.PI);
+          const u = (p - 0.40) / 0.16;
+          const arc = Math.sin(u * Math.PI);
+          _vReloadL.lerpVectors(_vMag, _vPouchL, arc);
+        } else if (p < 0.72) {
+          const u = (p - 0.56) / 0.16;
+          _vReloadL.lerpVectors(_vMag, _vAction, u * 0.75);
+          _vReloadL.y -= magDrop * reloadMeta.magDropFollowM * (1 - u);
+        } else if (p < 0.88) {
+          const u = (p - 0.72) / 0.16;
+          _vReloadL.copy(_vAction);
+          _vReloadL.y += Math.sin(u * Math.PI) * 0.025;
+        } else {
+          const u = (p - 0.88) / 0.12;
+          _vReloadL.lerpVectors(_vAction, _vFore, u);
+        }
+      } else {
+        // Detachable magazine platforms (Rifles, SMGs, Handguns, RPK, Precision):
+        // Phase 1: move to magAnchor & detach (tracking live magDrop)
+        // Phase 2: fetch fresh magazine from chest rig
+        // Phase 3: seat fresh magazine back into magAnchor
+        // Phase 4: manipulate per-weapon charging handle / bolt release (_vAction) & return to foregrip
+        const followY = reloadMeta.tracksMagDrop ? magDrop * reloadMeta.magDropFollowM : 0;
+        if (p < 0.34) {
+          const u = p / 0.34;
+          _vReloadL.lerpVectors(_vFore, _vMag, u);
+          _vReloadL.y -= followY * 0.65;
+        } else if (p < 0.56) {
+          const u = (p - 0.34) / 0.22;
+          const arc = Math.sin(u * Math.PI);
+          _vReloadL.lerpVectors(_vMag, _vPouchL, arc);
         } else if (p < 0.76) {
           const u = (p - 0.56) / 0.20;
-          ox = -0.015 * (1 - u * 0.4);
-          oy = (magY - 0.025 - _vFore.y) * (1 - u * 0.42);
-          oz = (magZ - _vFore.z) * 0.92;
+          _vReloadL.copy(_vMag);
+          _vReloadL.y -= (1 - u) * 0.055 + followY * 0.35;
+        } else if (p < 0.90) {
+          const u = (p - 0.76) / 0.14;
+          _vReloadL.lerpVectors(_vMag, _vAction, u);
         } else {
-          // Reach under/across to cycle AK/RPK charging handle and return
-          const u = (p - 0.76) / 0.24;
-          const arc = Math.sin(u * Math.PI);
-          ox = 0.032 * arc;
-          oy = 0.022 * arc;
-          oz = (magZ - _vFore.z) * (1 - u);
+          const u = (p - 0.90) / 0.10;
+          _vReloadL.lerpVectors(_vAction, _vFore, u);
         }
-      } else if (p < 0.35) {
-        // Move to magazine well & detach
-        const u = p / 0.35;
-        ox = -0.015 * u;
-        oy = (magY - _vFore.y) * u;
-        oz = (magZ - _vFore.z) * u;
-      } else if (p < 0.58) {
-        // Reach down to chest carrier pouch
-        const u = (p - 0.35) / 0.23;
-        ox = -0.045 * Math.sin(u * Math.PI);
-        oy = magY - _vFore.y - 0.11 * Math.sin(u * Math.PI);
-        oz = magZ - _vFore.z + 0.06 * Math.sin(u * Math.PI);
-      } else if (p < 0.78) {
-        // Seat fresh magazine into well
-        const u = (p - 0.58) / 0.2;
-        ox = -0.012 * (1 - u * 0.5);
-        oy = (magY - _vFore.y) * (1 - u * 0.35);
-        oz = (magZ - _vFore.z) * 0.95;
-      } else {
-        // Confirm action / return smoothly to foregrip
-        const u = (p - 0.78) / 0.22;
-        const arc = Math.sin(u * Math.PI);
-        ox = -0.025 * arc;
-        oy = 0.025 * arc;
-        oz = (magZ - _vFore.z) * (1 - u);
       }
 
-      _vTargetL.x += ox * b;
-      _vTargetL.y += oy * b;
-      _vTargetL.z += oz * b;
+      _vTargetL.lerp(_vReloadL, b);
     }
 
     this.handL.position.copy(_vTargetL);
@@ -398,6 +499,7 @@ export class FpHandRig {
       leftHandPos: [this.handL.position.x, this.handL.position.y, this.handL.position.z],
       rightAnchorPos: [...this.lastRightAnchor],
       leftAnchorPos: [...this.lastLeftAnchor],
+      magAnchorPos: [...this.lastMagAnchor],
       rightForearmLengthM: this.lastForearmLenR,
       leftForearmLengthM: this.lastForearmLenL,
       detachedPrimitiveCount: detached,

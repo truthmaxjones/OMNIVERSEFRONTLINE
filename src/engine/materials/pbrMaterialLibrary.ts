@@ -397,14 +397,16 @@ export class PbrMaterialLibrary {
   private weatherMaterials: Array<{ material: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial; baseRoughness: number; baseColor: THREE.Color }> = [];
   private barkMaterial: THREE.MeshStandardMaterial;
   private readonly textureSize: number;
-  private readonly maxAnisotropy: number;
+  private maxAnisotropy: number;
+  private readonly hardwareMaxAnisotropy: number;
 
   constructor(renderer: THREE.WebGLRenderer, isSoftwareGl: boolean) {
     const mobileLike = /Android|iPhone|iPad/i.test(navigator.userAgent);
     const deviceMemory = Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? (mobileLike ? 4 : 8));
     const constrainedDevice = mobileLike && deviceMemory <= 4;
     this.textureSize = Math.max(128, Math.min(isSoftwareGl ? 256 : constrainedDevice ? 384 : 512, renderer.capabilities.maxTextureSize));
-    this.maxAnisotropy = Math.min(isSoftwareGl ? 4 : constrainedDevice ? 6 : 12, renderer.capabilities.getMaxAnisotropy());
+    this.hardwareMaxAnisotropy = Math.max(1, renderer.capabilities.getMaxAnisotropy());
+    this.maxAnisotropy = Math.min(isSoftwareGl ? 2 : constrainedDevice ? 4 : 8, this.hardwareMaxAnisotropy);
     this.barkMaterial = createBarkMaterial(this.maxAnisotropy, (t) => this.textures.push(t), this.textureSize);
 
     const defs: Array<{
@@ -506,8 +508,24 @@ export class PbrMaterialLibrary {
 
 
   /**
-   * Builds a terrain atlas whose detail maps are selected from the actual
-   * surface biome at each world-space texel. Vertex colors retain broad biome tint.
+   * Updates anisotropic filtering across all PBR textures in real time,
+   * clamped safely to the WebGL context's hardware capability limit.
+   */
+  setAnisotropy(requestedAnisotropy: number): number {
+    const clamped = Math.max(1, Math.min(Math.round(requestedAnisotropy), this.hardwareMaxAnisotropy));
+    if (clamped === this.maxAnisotropy) return clamped;
+    this.maxAnisotropy = clamped;
+    for (const tex of this.textures) {
+      tex.anisotropy = clamped;
+      tex.needsUpdate = true;
+    }
+    return clamped;
+  }
+
+  /**
+   * Builds a biome-aware terrain atlas with smooth multi-sample biome transition
+   * blending across a 1.8m radial kernel so surface boundaries (grass/mud/gravel/rock/asphalt)
+   * feather organically instead of hard single-texel steps.
    */
   createTerrainTextureSet(
     worldSize: number,
@@ -552,14 +570,33 @@ export class PbrMaterialLibrary {
     const bumpImage = bumpCtx.createImageData(size, size);
     const roughImage = roughCtx.createImageData(size, size);
 
-    const sample = (source: PixelSource, u: number, v: number): number[] => {
+    const sampleLuma = (source: PixelSource, u: number, v: number): number => {
       const ru = ((u * source.repeatX) % 1 + 1) % 1;
       const rv = ((v * source.repeatY) % 1 + 1) % 1;
       const px = Math.min(source.width - 1, Math.floor(ru * source.width));
       const py = Math.min(source.height - 1, Math.floor((1 - rv) * source.height));
       const index = (py * source.width + px) * 4;
-      return [source.data[index], source.data[index + 1], source.data[index + 2]];
+      return (source.data[index] * 0.2126 + source.data[index + 1] * 0.7152 + source.data[index + 2] * 0.0722) / 255;
     };
+
+    const sampleChannel = (source: PixelSource, u: number, v: number): number => {
+      const ru = ((u * source.repeatX) % 1 + 1) % 1;
+      const rv = ((v * source.repeatY) % 1 + 1) % 1;
+      const px = Math.min(source.width - 1, Math.floor(ru * source.width));
+      const py = Math.min(source.height - 1, Math.floor((1 - rv) * source.height));
+      return source.data[(py * source.width + px) * 4];
+    };
+
+    // 5-tap cross kernel in world meters for organic biome border blending
+    const blendRadiusM = 1.85;
+    const offsets: Array<[number, number, number]> = [
+      [0, 0, 0.44],
+      [blendRadiusM, 0, 0.14],
+      [-blendRadiusM, 0, 0.14],
+      [0, blendRadiusM, 0.14],
+      [0, -blendRadiusM, 0.14],
+    ];
+    const fallback = sources.get('soil')!;
 
     for (let y = 0; y < size; y++) {
       const v = 1 - y / Math.max(1, size - 1);
@@ -567,26 +604,48 @@ export class PbrMaterialLibrary {
       for (let x = 0; x < size; x++) {
         const u = x / Math.max(1, size - 1);
         const worldX = (u - 0.5) * worldSize;
-        const type = surfaceAt(worldX, worldZ);
-        const source = sources.get(type) ?? sources.get('soil')!;
-        const albedo = sample(source.color, u, v);
-        const bump = sample(source.bump, u, v);
-        const rough = sample(source.roughness, u, v);
+
+        // Fast path: check center + 4 neighbors; only multi-sample when near a biome border
+        const centerType = surfaceAt(worldX, worldZ);
+        const n1 = surfaceAt(worldX + blendRadiusM, worldZ);
+        const n2 = surfaceAt(worldX - blendRadiusM, worldZ);
+        const n3 = surfaceAt(worldX, worldZ + blendRadiusM);
+        const n4 = surfaceAt(worldX, worldZ - blendRadiusM);
+
+        let luma = 0;
+        let bumpVal = 0;
+        let roughVal = 0;
+
+        if (centerType === n1 && centerType === n2 && centerType === n3 && centerType === n4) {
+          const source = sources.get(centerType) ?? fallback;
+          luma = sampleLuma(source.color, u, v);
+          bumpVal = sampleChannel(source.bump, u, v);
+          roughVal = sampleChannel(source.roughness, u, v);
+        } else {
+          const tapTypes: SurfaceMaterialType[] = [centerType, n1, n2, n3, n4];
+          for (let k = 0; k < 5; k++) {
+            const w = offsets[k][2];
+            const source = sources.get(tapTypes[k]) ?? fallback;
+            luma += sampleLuma(source.color, u, v) * w;
+            bumpVal += sampleChannel(source.bump, u, v) * w;
+            roughVal += sampleChannel(source.roughness, u, v) * w;
+          }
+        }
+
         const i = (y * size + x) * 4;
         // Grayscale albedo detail multiplies the existing biome vertex tint.
-        const luminance = (albedo[0] * 0.2126 + albedo[1] * 0.7152 + albedo[2] * 0.0722) / 255;
-        const detail = Math.max(0.72, Math.min(1.12, 0.78 + luminance * 0.32)) * 255;
+        const detail = Math.max(0.70, Math.min(1.14, 0.76 + luma * 0.36)) * 255;
         colorImage.data[i] = detail;
         colorImage.data[i + 1] = detail;
         colorImage.data[i + 2] = detail;
         colorImage.data[i + 3] = 255;
-        bumpImage.data[i] = bump[0];
-        bumpImage.data[i + 1] = bump[1];
-        bumpImage.data[i + 2] = bump[2];
+        bumpImage.data[i] = bumpVal;
+        bumpImage.data[i + 1] = bumpVal;
+        bumpImage.data[i + 2] = bumpVal;
         bumpImage.data[i + 3] = 255;
-        roughImage.data[i] = rough[0];
-        roughImage.data[i + 1] = rough[1];
-        roughImage.data[i + 2] = rough[2];
+        roughImage.data[i] = roughVal;
+        roughImage.data[i + 1] = roughVal;
+        roughImage.data[i + 2] = roughVal;
         roughImage.data[i + 3] = 255;
       }
     }

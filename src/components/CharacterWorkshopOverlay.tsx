@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Crosshair,
   Eye,
+  Flame,
   Pause,
   Play,
   RotateCcw,
@@ -23,6 +25,8 @@ import {
   WorkshopCameraView,
   WorkshopLightingPreset,
 } from '../types/game';
+import { getWeaponById } from '../data/weapons';
+import { getWorkshopWeaponGroups, resolveWorkshopPoseSelection } from '../engine/workshopCatalog';
 
 interface CharacterWorkshopOverlayProps {
   appearance: CamAppearance;
@@ -33,6 +37,8 @@ interface CharacterWorkshopOverlayProps {
   animSpeed: number;
   animLoop: boolean;
   workshopWeaponId: string;
+  priorWorkshopWeaponId: string | null;
+  adsPreview: boolean;
   lighting: WorkshopLightingPreset;
   skeletonVisible: boolean;
   returnLabel: string;
@@ -42,7 +48,10 @@ interface CharacterWorkshopOverlayProps {
   onScrubAnim: (phase01: number | null) => void;
   onSelectAnimSpeed: (speed: number) => void;
   onToggleAnimLoop: () => void;
-  onSelectWorkshopWeapon: (weaponId: string) => void;
+  onSelectWorkshopWeapon: (weaponId: string, rememberPrior?: boolean) => void;
+  onRestorePriorWeapon: () => void;
+  onToggleAdsPreview: () => void;
+  onTriggerFirePreview: () => void;
   onSelectLighting: (preset: WorkshopLightingPreset) => void;
   onSelectCameraView: (view: WorkshopCameraView) => void;
   onToggleSkeleton: () => void;
@@ -63,6 +72,8 @@ export const CharacterWorkshopOverlay: React.FC<CharacterWorkshopOverlayProps> =
   animSpeed,
   animLoop,
   workshopWeaponId,
+  priorWorkshopWeaponId,
+  adsPreview,
   lighting,
   skeletonVisible,
   returnLabel,
@@ -73,6 +84,9 @@ export const CharacterWorkshopOverlay: React.FC<CharacterWorkshopOverlayProps> =
   onSelectAnimSpeed,
   onToggleAnimLoop,
   onSelectWorkshopWeapon,
+  onRestorePriorWeapon,
+  onToggleAdsPreview,
+  onTriggerFirePreview,
   onSelectLighting,
   onSelectCameraView,
   onToggleSkeleton,
@@ -85,6 +99,12 @@ export const CharacterWorkshopOverlay: React.FC<CharacterWorkshopOverlayProps> =
   const [activeTab, setActiveTab] = useState<WorkshopTab>('face');
   const [outfitName, setOutfitName] = useState('');
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const weaponGroups = useMemo(() => getWorkshopWeaponGroups(), []);
+  const poseCompatibility = useMemo(
+    () => resolveWorkshopPoseSelection(animPreset, workshopWeaponId),
+    [animPreset, workshopWeaponId]
+  );
+  const priorWeaponName = priorWorkshopWeaponId ? getWeaponById(priorWorkshopWeaponId).name : null;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -467,20 +487,78 @@ export const CharacterWorkshopOverlay: React.FC<CharacterWorkshopOverlayProps> =
                   </button>
 
                   <select
-                    aria-label="Review Weapon Category"
+                    aria-label="Workshop Weapon Selector"
                     value={workshopWeaponId}
-                    onChange={(e) => onSelectWorkshopWeapon(e.target.value)}
+                    onChange={(e) => onSelectWorkshopWeapon(e.target.value, false)}
                     className="bg-[#1a2125] border border-[#b8a98a]/25 px-2.5 py-1.5 text-[#eef0f2]"
                   >
-                    <option value="m4a1">Rifle: M4A1</option>
-                    <option value="sig_m17">Handgun: SIG M17</option>
-                    <option value="hk_mp5a3">SMG: HK MP5A3</option>
-                    <option value="mossberg_500">Shotgun: Mossberg 500</option>
-                    <option value="m40a5">Sniper: M40A5 Bolt</option>
-                    <option value="rpk">LMG: RPK (45-rd Mag)</option>
-                    <option value="m240b">LMG: M240B (Belt-Fed)</option>
+                    {weaponGroups.map((group) => (
+                      <optgroup key={group.category} label={group.label}>
+                        {group.weapons.map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.name} ({w.caliberLabel})
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </select>
+
+                  <button
+                    type="button"
+                    onClick={onToggleAdsPreview}
+                    aria-pressed={adsPreview}
+                    className={`flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                      adsPreview
+                        ? 'bg-[#c9963b] text-[#111416]'
+                        : 'bg-[#1a2125] text-[#dce2e6] hover:bg-[#273138] border border-[#b8a98a]/20'
+                    }`}
+                  >
+                    <Crosshair className="w-3.5 h-3.5" />
+                    <span>{adsPreview ? 'ADS Preview: On' : 'ADS Preview'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onTriggerFirePreview}
+                    className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold bg-[#2e2018] hover:bg-[#422c1f] border border-[#d48b3b]/45 text-[#f6d099] cursor-pointer"
+                  >
+                    <Flame className="w-3.5 h-3.5 text-[#f2a649]" />
+                    <span>Fire Preview</span>
+                  </button>
                 </div>
+
+                {/* Non-destructive Pose Compatibility Notice (never silently overwrites selected weapon) */}
+                {(poseCompatibility.compatibilityNotice || priorWeaponName) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-[#182124] border border-[#58b89b]/35 text-[11px] text-[#cfe0e6]">
+                    <span>
+                      {poseCompatibility.compatibilityNotice ??
+                        `Switched preview weapon temporarily. Campaign loadout unchanged.`}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {poseCompatibility.recommendedWeaponId &&
+                        poseCompatibility.recommendedWeaponId !== workshopWeaponId && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSelectWorkshopWeapon(poseCompatibility.recommendedWeaponId!, true)
+                            }
+                            className="px-2 py-0.5 bg-[#29433a] hover:bg-[#34564a] text-[#e4f7ef] font-semibold cursor-pointer"
+                          >
+                            Switch to M40A5
+                          </button>
+                        )}
+                      {priorWeaponName && (
+                        <button
+                          type="button"
+                          onClick={onRestorePriorWeapon}
+                          className="px-2 py-0.5 bg-[#252e34] hover:bg-[#323e46] text-[#e6e9eb] font-semibold cursor-pointer"
+                        >
+                          Restore {priorWeaponName}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* Full Locomotion, Handling & Sniper Animation Study Presets */}
                 <div className="flex flex-wrap gap-1.5">

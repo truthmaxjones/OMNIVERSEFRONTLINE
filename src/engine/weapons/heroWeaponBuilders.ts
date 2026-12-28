@@ -11,6 +11,12 @@ import {
   TextureQualityTier,
 } from '../materials/heroTextures';
 import { buildActiveSightMeta, resolveSightOpticKind } from './sightAlignment';
+import {
+  buildCurvedMagazineShape,
+  computeCurvedMagazineFloorplate,
+  computeSafeMagazineRib,
+  CurvedMagazineParams,
+} from './curvedMagazineProfile';
 import { getWeaponExteriorSpec } from './weaponSpecs';
 import type { BuiltWeaponRig } from './weaponBuilder';
 
@@ -1303,33 +1309,46 @@ export function buildHeroExteriorWeapon(
               : 0.004;
 
       const topY = my + 0.026;
-      const mSh = new THREE.Shape();
-      mSh.moveTo(mz - magD * 0.5, topY);
-      mSh.lineTo(mz + magD * 0.5, topY);
-      mSh.quadraticCurveTo(mz + magD * 0.5 + curveZ * 0.45, topY - magH * 0.55, mz + magD * 0.5 + curveZ, topY - magH);
-      mSh.lineTo(mz - magD * 0.5 + curveZ * 1.05, topY - magH + 0.01);
-      mSh.quadraticCurveTo(mz - magD * 0.5 + curveZ * 0.45, topY - magH * 0.55, mz - magD * 0.5, topY);
-      mSh.closePath();
+      const magParams: CurvedMagazineParams = {
+        topY,
+        magH,
+        magD,
+        magW,
+        mz,
+        curveZ,
+        straightDrop: magStyle === 'stanag' ? 0.042 : 0,
+      };
+      const mSh = buildCurvedMagazineShape(magParams);
 
       const mMat = isRpk45
         ? bakeliteMat
         : magStyle === 'ak_curved' || magStyle === 'straight_smg' || magAtt?.visualStyle === 'polymer'
           ? polymerMat
           : steelMat;
-      magGroup.add(new THREE.Mesh(trackGeo(extrudeSideProfile(mSh, magW, 0.0018, 0.0014, 2)), mMat));
+      const magBodyMesh = new THREE.Mesh(trackGeo(extrudeSideProfile(mSh, magW, 0.0018, 0.0014, 2)), mMat);
+      magBodyMesh.name = 'magazine_body';
+      magGroup.add(magBodyMesh);
 
-      // Contoured floorplate lip seated cleanly at bottom of magazine
-      const fp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(magW + 0.005, 0.010, magD + 0.006)), rubberMat);
-      fp.position.set(0, topY - magH + 0.003, mz + curveZ * 1.02);
-      fp.rotation.x = curveZ > 0.02 ? -0.18 : 0;
+      // Contoured floorplate lip derived directly from exact quadratic Bézier bottom edge
+      const fpSpec = computeCurvedMagazineFloorplate(magParams);
+      const fp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(magW + 0.0045, 0.0095, fpSpec.depthZ)), rubberMat);
+      fp.name = 'magazine_floorplate';
+      fp.position.set(0, fpSpec.y, fpSpec.z);
+      fp.rotation.x = fpSpec.rotationX;
       magGroup.add(fp);
 
-      // Horizontal stiffening ribs / witness window accents
+      // Horizontal stiffening ribs strictly constrained inside the curved magazine body envelope
       const ribCount = isRpk45 ? 4 : 3;
       for (let r = 1; r <= ribCount; r++) {
-        const frac = r / (ribCount + 1);
-        const rib = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(magW + 0.003, 0.005, magD * 0.84)), darkRecessMat);
-        rib.position.set(0, topY - magH * frac, mz + curveZ * frac * frac * 0.85);
+        const frac = 0.16 + (r / (ribCount + 1)) * 0.72;
+        const ribSpec = computeSafeMagazineRib(magParams, frac, 0.0046, 0.0048);
+        const rib = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(magW + 0.0028, ribSpec.heightY, ribSpec.depthZ)),
+          darkRecessMat
+        );
+        rib.name = `magazine_rib_${r}`;
+        rib.position.set(0, ribSpec.y, ribSpec.z);
+        rib.rotation.x = ribSpec.rotationX;
         magGroup.add(rib);
       }
     }

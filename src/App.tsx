@@ -101,6 +101,8 @@ export default function App() {
   const [workshopAnimSpeed, setWorkshopAnimSpeed] = useState<number>(1);
   const [workshopAnimLoop, setWorkshopAnimLoop] = useState<boolean>(true);
   const [workshopWeaponId, setWorkshopWeaponId] = useState<string>('m4a1');
+  const [priorWorkshopWeaponId, setPriorWorkshopWeaponId] = useState<string | null>(null);
+  const [workshopAdsPreview, setWorkshopAdsPreview] = useState<boolean>(false);
   const [workshopLighting, setWorkshopLighting] = useState<WorkshopLightingPreset>('studio_neutral');
   const [skeletonVisible, setSkeletonVisible] = useState(false);
 
@@ -508,19 +510,16 @@ export default function App() {
           animSpeed={workshopAnimSpeed}
           animLoop={workshopAnimLoop}
           workshopWeaponId={workshopWeaponId}
+          priorWorkshopWeaponId={priorWorkshopWeaponId}
+          adsPreview={workshopAdsPreview}
           lighting={workshopLighting}
           skeletonVisible={skeletonVisible}
           returnLabel={returnScreen === 'playing' ? 'Return to Proving Grounds' : 'Main Menu'}
           onUpdateAppearance={handleUpdateAppearance}
           onSelectAnim={(preset) => {
             setWorkshopAnim(preset);
-            // Automatically switch to M40A5 when reviewing Sniper Study poses
-            if (preset.startsWith('sniper_') && workshopWeaponId !== 'm40a5') {
-              setWorkshopWeaponId('m40a5');
-              engineRef.current?.setWorkshopControls({ animPreset: preset, weaponId: 'm40a5' });
-            } else {
-              engineRef.current?.setWorkshopControls({ animPreset: preset });
-            }
+            // Always preserve the user's selected weapon across all poses (including sniper poses)
+            engineRef.current?.setWorkshopControls({ animPreset: preset });
           }}
           onToggleAnimPaused={() => {
             const next = !workshopAnimPaused;
@@ -540,9 +539,29 @@ export default function App() {
             setWorkshopAnimLoop(next);
             engineRef.current?.setWorkshopControls({ animLoop: next });
           }}
-          onSelectWorkshopWeapon={(wid) => {
+          onSelectWorkshopWeapon={(wid, rememberPrior = false) => {
+            if (rememberPrior && wid !== workshopWeaponId) {
+              setPriorWorkshopWeaponId(workshopWeaponId);
+            } else if (!rememberPrior) {
+              setPriorWorkshopWeaponId(null);
+            }
             setWorkshopWeaponId(wid);
             engineRef.current?.setWorkshopControls({ weaponId: wid });
+          }}
+          onRestorePriorWeapon={() => {
+            if (!priorWorkshopWeaponId) return;
+            const restored = priorWorkshopWeaponId;
+            setPriorWorkshopWeaponId(null);
+            setWorkshopWeaponId(restored);
+            engineRef.current?.setWorkshopControls({ weaponId: restored });
+          }}
+          onToggleAdsPreview={() => {
+            const next = !workshopAdsPreview;
+            setWorkshopAdsPreview(next);
+            engineRef.current?.setWorkshopControls({ adsPreview: next });
+          }}
+          onTriggerFirePreview={() => {
+            engineRef.current?.triggerWorkshopFirePreview();
           }}
           onSelectLighting={(l) => {
             setWorkshopLighting(l);
@@ -564,11 +583,14 @@ export default function App() {
             setWorkshopAnimScrub01(null);
             setWorkshopAnimSpeed(1);
             setWorkshopAnimLoop(true);
+            setWorkshopAdsPreview(false);
+            setPriorWorkshopWeaponId(null);
             engineRef.current?.setWorkshopControls({
               animPaused: false,
               animScrub01: null,
               animSpeed: 1,
               animLoop: true,
+              adsPreview: false,
             });
             setScreen(returnScreen);
           }}
