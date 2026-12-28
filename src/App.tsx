@@ -442,6 +442,13 @@ export default function App() {
           loadout={saveState.loadout}
           controls={saveState.controls}
           environment={saveState.environment}
+          qualityTier={
+            saveState.graphics.preset === 'low'
+              ? 'low'
+              : saveState.graphics.preset === 'high'
+                ? 'high'
+                : 'medium'
+          }
           paused={paused}
           victoryOperation={victoryOperation}
           showPerfDashboard={showPerfDashboard}
@@ -591,6 +598,7 @@ export default function App() {
               animSpeed: 1,
               animLoop: true,
               adsPreview: false,
+              cameraView: 'full_front',
             });
             setScreen(returnScreen);
           }}

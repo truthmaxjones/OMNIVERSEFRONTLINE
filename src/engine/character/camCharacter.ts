@@ -187,58 +187,57 @@ function createIrisTexture(): THREE.CanvasTexture {
   ctx.fillStyle = caruncleGrad;
   ctx.fillRect(0, 0, size, size);
 
-  // Dark outer limbal ring
-  const irisR = size * 0.245;
-  ctx.fillStyle = '#1a2127';
+  // Richer steel-hazel iris matching Cam's reference portrait with crisp limbal ring & fibers
+  const irisR = size * 0.255;
+  ctx.fillStyle = '#151c22';
   ctx.beginPath();
   ctx.arc(cx, cy, irisR, 0, Math.PI * 2);
   ctx.fill();
 
-  // Steel-blue/grey-hazel iris matching Cam's uploaded portrait
-  const irisGrad = ctx.createRadialGradient(cx, cy, irisR * 0.26, cx, cy, irisR * 0.94);
-  irisGrad.addColorStop(0, '#6e5c42'); // warm inner collarette
-  irisGrad.addColorStop(0.42, '#5c727c'); // cool steel blue-grey body
-  irisGrad.addColorStop(0.84, '#364650');
-  irisGrad.addColorStop(1, '#1d252c');
+  const irisGrad = ctx.createRadialGradient(cx, cy, irisR * 0.24, cx, cy, irisR * 0.94);
+  irisGrad.addColorStop(0, '#7a6344'); // warm amber-hazel inner collarette
+  irisGrad.addColorStop(0.42, '#5a737f'); // steel blue-grey body
+  irisGrad.addColorStop(0.84, '#2f404a');
+  irisGrad.addColorStop(1, '#161e24');
   ctx.fillStyle = irisGrad;
   ctx.beginPath();
   ctx.arc(cx, cy, irisR * 0.93, 0, Math.PI * 2);
   ctx.fill();
 
-  // Fine radial iris crypts & fibers
-  for (let i = 0; i < 72; i++) {
-    const a = (i / 72) * Math.PI * 2;
-    ctx.strokeStyle = i % 2 === 0 ? 'rgba(164,186,194,0.24)' : 'rgba(38,31,24,0.26)';
-    ctx.lineWidth = 1.15;
+  // Fine radial iris crypts & stromal fibers
+  for (let i = 0; i < 84; i++) {
+    const a = (i / 84) * Math.PI * 2;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(182,204,212,0.28)' : 'rgba(34,27,20,0.28)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * irisR * 0.34, cy + Math.sin(a) * irisR * 0.34);
     ctx.lineTo(cx + Math.cos(a) * irisR * 0.89, cy + Math.sin(a) * irisR * 0.89);
     ctx.stroke();
   }
 
-  // Deep black pupil
-  ctx.fillStyle = '#08090b';
+  // Crisp deep black pupil
+  ctx.fillStyle = '#060709';
   ctx.beginPath();
-  ctx.arc(cx, cy, irisR * 0.41, 0, Math.PI * 2);
+  ctx.arc(cx, cy, irisR * 0.39, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle upper-eyelid ambient occlusion crescent over top of iris
-  const lidShadow = ctx.createLinearGradient(cx, cy - irisR, cx, cy - irisR * 0.12);
-  lidShadow.addColorStop(0, 'rgba(18, 16, 15, 0.46)');
-  lidShadow.addColorStop(1, 'rgba(18, 16, 15, 0)');
+  // Subtle upper-eyelid ambient occlusion (light, never darkening the iris into a sleepy look)
+  const lidShadow = ctx.createLinearGradient(cx, cy - irisR, cx, cy - irisR * 0.28);
+  lidShadow.addColorStop(0, 'rgba(16, 14, 13, 0.28)');
+  lidShadow.addColorStop(1, 'rgba(16, 14, 13, 0)');
   ctx.fillStyle = lidShadow;
   ctx.beginPath();
-  ctx.arc(cx, cy, irisR * 1.05, Math.PI, Math.PI * 2);
+  ctx.arc(cx, cy, irisR * 1.02, Math.PI, Math.PI * 2);
   ctx.fill();
 
-  // Primary & secondary natural corneal catchlights
-  ctx.fillStyle = 'rgba(255,250,240,0.78)';
+  // Primary & secondary crisp wet corneal catchlights
+  ctx.fillStyle = 'rgba(255,252,246,0.92)';
   ctx.beginPath();
-  ctx.arc(cx - irisR * 0.24, cy - irisR * 0.24, irisR * 0.13, 0, Math.PI * 2);
+  ctx.arc(cx - irisR * 0.24, cy - irisR * 0.24, irisR * 0.145, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(220,235,248,0.34)';
+  ctx.fillStyle = 'rgba(224,238,252,0.44)';
   ctx.beginPath();
-  ctx.arc(cx + irisR * 0.22, cy + irisR * 0.26, irisR * 0.06, 0, Math.PI * 2);
+  ctx.arc(cx + irisR * 0.22, cy + irisR * 0.25, irisR * 0.068, 0, Math.PI * 2);
   ctx.fill();
 
   const tex = new THREE.CanvasTexture(c);
@@ -279,53 +278,84 @@ function buildSapiPlateGeometry(w: number, h: number, depth: number): THREE.Extr
 }
 
 /**
- * Creates contoured beveled black rectangular eyeglasses frame (single continuous front frame
- * with crisp optical lens openings, slim bridge, and comfortable clearance over cheekbones/beard).
+ * Builds a guaranteed-open, slim black rectangular eyeglasses frame matching Cam Jones's portrait.
+ * Uses closed 3D tubular perimeter loops for left/right rims + raised saddle nose bridge + hinges
+ * (mathematically impossible for polygon triangulation to ever fill across the lens openings!).
  */
-function buildGlassesFrameGeometry(): THREE.ExtrudeGeometry {
-  const s = new THREE.Shape();
-  // Clean rectangular silhouette matching Cam Jones's portrait
-  s.moveTo(-0.068, 0.0175);
-  s.quadraticCurveTo(-0.038, 0.0205, -0.011, 0.0145);
-  s.lineTo(0.011, 0.0145);
-  s.quadraticCurveTo(0.038, 0.0205, 0.068, 0.0175);
-  s.quadraticCurveTo(0.071, 0.0155, 0.0695, 0.002);
-  s.quadraticCurveTo(0.0655, -0.0165, 0.043, -0.0182);
-  s.quadraticCurveTo(0.017, -0.0182, 0.0115, -0.0015);
-  s.quadraticCurveTo(0.0075, 0.0068, 0.0, 0.0068);
-  s.quadraticCurveTo(-0.0075, 0.0068, -0.0115, -0.0015);
-  s.quadraticCurveTo(-0.017, -0.0182, -0.043, -0.0182);
-  s.quadraticCurveTo(-0.0655, -0.0165, -0.0695, 0.002);
-  s.quadraticCurveTo(-0.071, 0.0155, -0.068, 0.0175);
+function buildGlassesFrameGroup(
+  frameMat: THREE.Material,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T
+): THREE.Group {
+  const frameGroup = new THREE.Group();
+  frameGroup.name = 'CamGlassesFrameGroup';
 
-  // Larger clear optical apertures so eyes and iris catchlights remain 100% unobstructed
+  const eyeCenterX = 0.0365;
+  const hw = 0.0225;
+  const hh = 0.0132;
+  const corner = 0.0042;
+  const tubeR = 0.00185;
+
   for (const side of [-1, 1]) {
-    const cx = side * 0.0385;
-    const hw = 0.0218;
-    const hh = 0.0132;
-    const hole = new THREE.Path();
-    hole.moveTo(cx - hw + 0.0045, hh);
-    hole.lineTo(cx + hw - 0.0045, hh);
-    hole.quadraticCurveTo(cx + hw, hh, cx + hw, hh - 0.0045);
-    hole.lineTo(cx + hw, -hh + 0.0045);
-    hole.quadraticCurveTo(cx + hw, -hh, cx + hw - 0.0045, -hh);
-    hole.lineTo(cx - hw + 0.0045, -hh);
-    hole.quadraticCurveTo(cx - hw, -hh, cx - hw, -hh + 0.0045);
-    hole.lineTo(cx - hw, hh - 0.0045);
-    hole.quadraticCurveTo(cx - hw, hh, cx - hw + 0.0045, hh);
-    s.holes.push(hole);
+    const cx = side * eyeCenterX;
+    // Rounded rectangular perimeter points around the open lens aperture
+    const pts = [
+      new THREE.Vector3(cx - hw + corner, hh + 0.0008, 0),
+      new THREE.Vector3(cx, hh + 0.0015, 0),
+      new THREE.Vector3(cx + hw - corner, hh + 0.0008, 0),
+      new THREE.Vector3(cx + hw, hh - corner, 0),
+      new THREE.Vector3(cx + hw * 0.96, -hh + corner, 0),
+      new THREE.Vector3(cx + hw - corner * 1.25, -hh, 0),
+      new THREE.Vector3(cx, -hh - 0.0006, 0),
+      new THREE.Vector3(cx - hw + corner * 1.25, -hh, 0),
+      new THREE.Vector3(cx - hw * 0.96, -hh + corner, 0),
+      new THREE.Vector3(cx - hw, hh - corner, 0),
+    ];
+    const rimCurve = new THREE.CatmullRomCurve3(pts, true, 'centripetal', 0.35);
+    const rimGeo = trackGeo(new THREE.TubeGeometry(rimCurve, 36, tubeR, 8, true));
+    rimGeo.scale(1.0, 1.0, 1.15);
+    const rimMesh = new THREE.Mesh(rimGeo, frameMat);
+    rimMesh.name = 'CamGlassesFrame';
+    frameGroup.add(rimMesh);
+
+    // Subtle slightly bolder upper brow-bar accent along top edge of each rectangular rim
+    const browBarPts = [
+      new THREE.Vector3(cx - hw + corner * 0.6, hh + 0.0012, 0.0004),
+      new THREE.Vector3(cx, hh + 0.0020, 0.0005),
+      new THREE.Vector3(cx + hw - corner * 0.6, hh + 0.0012, 0.0004),
+    ];
+    const browCurve = new THREE.CatmullRomCurve3(browBarPts, false);
+    const browGeo = trackGeo(new THREE.TubeGeometry(browCurve, 12, 0.00215, 8, false));
+    browGeo.scale(1.0, 0.85, 1.15);
+    const browMesh = new THREE.Mesh(browGeo, frameMat);
+    browMesh.name = 'CamGlassesFrame';
+    frameGroup.add(browMesh);
+
+    // Slim outer temple hinge endpiece extending toward temple arm
+    const hinge = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.0075, 0.0042, 0.0044)),
+      frameMat
+    );
+    hinge.name = 'CamGlassesFrame';
+    hinge.position.set(side * (eyeCenterX + hw + 0.0026), hh - 0.0032, -0.0008);
+    frameGroup.add(hinge);
   }
 
-  const geo = new THREE.ExtrudeGeometry(s, {
-    depth: 0.0048,
-    bevelEnabled: true,
-    bevelThickness: 0.0011,
-    bevelSize: 0.0009,
-    bevelSegments: 2,
-    curveSegments: 10,
-  });
-  geo.center();
-  return geo;
+  // Slender raised saddle nose bridge arching cleanly across upper nasal dorsum
+  const bridgeCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-(eyeCenterX - hw), hh * 0.42, 0.0002),
+    new THREE.Vector3(-0.0065, hh * 0.68, 0.0012),
+    new THREE.Vector3(0, hh * 0.76, 0.0015),
+    new THREE.Vector3(0.0065, hh * 0.68, 0.0012),
+    new THREE.Vector3(eyeCenterX - hw, hh * 0.42, 0.0002),
+  ]);
+  const bridgeMesh = new THREE.Mesh(
+    trackGeo(new THREE.TubeGeometry(bridgeCurve, 12, 0.0019, 8, false)),
+    frameMat
+  );
+  bridgeMesh.name = 'CamGlassesFrame';
+  frameGroup.add(bridgeMesh);
+
+  return frameGroup;
 }
 
 /**
@@ -357,24 +387,24 @@ function buildSculptedBootGeometry(): THREE.ExtrudeGeometry {
 }
 
 /**
- * Creates a sculpted pinna/helix ear shape using beveled extrusion.
+ * Creates a sculpted pinna/helix outer ear shell with natural upper helix curve and rounded lobe.
  */
 function buildSculptedEarGeometry(): THREE.ExtrudeGeometry {
   const s = new THREE.Shape();
-  s.moveTo(0, -0.025);
-  s.quadraticCurveTo(0.014, -0.024, 0.018, -0.006);
-  s.quadraticCurveTo(0.022, 0.018, 0.011, 0.029);
-  s.quadraticCurveTo(-0.004, 0.032, -0.008, 0.014);
-  s.lineTo(-0.007, -0.016);
-  s.quadraticCurveTo(-0.006, -0.025, 0, -0.025);
+  s.moveTo(-0.002, -0.026);
+  s.quadraticCurveTo(0.012, -0.027, 0.016, -0.012);
+  s.quadraticCurveTo(0.020, 0.006, 0.015, 0.022);
+  s.quadraticCurveTo(0.007, 0.031, -0.005, 0.025);
+  s.quadraticCurveTo(-0.011, 0.016, -0.010, -0.004);
+  s.quadraticCurveTo(-0.009, -0.022, -0.002, -0.026);
 
   const geo = new THREE.ExtrudeGeometry(s, {
-    depth: 0.006,
+    depth: 0.0075,
     bevelEnabled: true,
-    bevelThickness: 0.0035,
-    bevelSize: 0.003,
-    bevelSegments: 2,
-    curveSegments: 10,
+    bevelThickness: 0.004,
+    bevelSize: 0.0032,
+    bevelSegments: 3,
+    curveSegments: 12,
   });
   geo.center();
   return geo;
@@ -415,6 +445,8 @@ export interface CamRigAnimationInput {
   manualScrubPhase01?: number | null;
   playbackSpeed?: number;
   loop?: boolean;
+  /** When true (Character Studio face_closeup), lowers arms smoothly to sides so zero weapon/hand enters portrait */
+  portraitMode?: boolean;
 }
 
 export class CamJonesCharacter {
@@ -487,6 +519,7 @@ export class CamJonesCharacter {
   private readonly beardBaseMat: THREE.MeshStandardMaterial;
   private readonly beardCardMat: THREE.MeshStandardMaterial;
   private readonly glassesFrameMat: THREE.MeshPhysicalMaterial;
+  private readonly glassesLensMat: THREE.MeshPhysicalMaterial;
   private readonly shirtMat: THREE.MeshStandardMaterial;
   private readonly vestMat: THREE.MeshStandardMaterial;
   private readonly pantsMat: THREE.MeshStandardMaterial;
@@ -721,19 +754,20 @@ export class CamJonesCharacter {
       })
     );
 
-    const lensMat = this.trackMat(
+    this.glassesLensMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0xdcebf5,
-        roughness: 0.04,
-        metalness: 0.02,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.05,
-        reflectivity: 0.75,
+        color: 0xdcf0ff,
+        roughness: 0.18,
+        metalness: 0.0,
+        clearcoat: 0.0,
+        reflectivity: 0.06,
+        envMapIntensity: 0.08,
         transparent: true,
-        opacity: isSoftwareGl ? 0.11 : 0.10,
+        opacity: isSoftwareGl ? 0.045 : 0.055,
         depthWrite: false,
       })
     );
+    const lensMat = this.glassesLensMat;
 
     // --- 2. 19-BONE SKELETAL HIERARCHY WIRING (Bottom-center sole pivot strictly at y = 0.00m) ---
     this.pelvis.name = 'Pelvis';
@@ -1094,25 +1128,56 @@ export class CamJonesCharacter {
     this.headMesh.updateMorphTargets();
     this.head.add(this.headMesh);
 
-    // Sculpted helix/pinna Ears seated naturally at cranial sides
+    // Anatomically integrated multi-part Ears (outer helix rim, recessed warm concha, antihelix, tragus & lobe)
     const earGeo = this.trackGeo(buildSculptedEarGeometry());
+    const earConchaMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xb9856d,
+        normalMap: skinBundle.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.76,
+        metalness: 0.0,
+      })
+    );
+    const helixRimGeo = this.trackGeo(
+      new THREE.TorusGeometry(0.0175, 0.0036, 8, 16, Math.PI * 1.38)
+    );
+    const conchaGeo = this.trackGeo(new THREE.SphereGeometry(0.0105, 10, 8));
+    const tragusGeo = this.trackGeo(new THREE.SphereGeometry(0.0044, 8, 6));
     for (const side of [-1, 1]) {
-      const ear = new THREE.Mesh(earGeo, this.skinMat);
-      ear.position.set(side * 0.084, 0.095, -0.008);
-      ear.rotation.y = side * 0.36;
-      ear.rotation.z = side * -0.08;
-      ear.scale.set(side, 1, 1);
-      this.head.add(ear);
+      const earGroup = new THREE.Group();
+      earGroup.name = side === 1 ? 'CamEarL' : 'CamEarR';
+      earGroup.position.set(side * 0.0835, 0.097, -0.008);
+      earGroup.rotation.set(-0.08, side * 0.34, side * -0.09);
+
+      const pinna = new THREE.Mesh(earGeo, this.skinMat);
+      pinna.scale.set(side, 1, 1);
+
+      const helix = new THREE.Mesh(helixRimGeo, this.skinMat);
+      helix.position.set(side * 0.001, 0.0045, 0.0025);
+      helix.rotation.set(0, side * 0.12, side === 1 ? -0.58 : Math.PI - 0.58);
+      helix.scale.set(0.76, 1.18, 0.85);
+
+      const concha = new THREE.Mesh(conchaGeo, earConchaMat);
+      concha.position.set(side * 0.0022, -0.001, 0.0022);
+      concha.scale.set(0.55, 1.12, 0.42);
+
+      const tragus = new THREE.Mesh(tragusGeo, this.skinMat);
+      tragus.position.set(side * -0.0045, -0.004, 0.0052);
+      tragus.scale.set(0.8, 1.1, 0.75);
+
+      earGroup.add(pinna, helix, concha, tragus);
+      this.head.add(earGroup);
     }
 
-    // --- 7. REALISTIC CORNEAL EYES, CURVED EYELIDS & SURFACE-SEATED EYEBROWS ---
+    // --- 7. REALISTIC CORNEAL EYES, NATURALLY ALERT EYELIDS & SURFACE-SEATED EYEBROWS ---
     const eyeMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
         map: irisTex,
-        roughness: 0.04,
+        roughness: 0.035,
         metalness: 0.0,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.025,
+        clearcoatRoughness: 0.02,
       })
     );
 
@@ -1123,38 +1188,47 @@ export class CamJonesCharacter {
     const lashRimMat = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0x3b2318, roughness: 0.82, metalness: 0.0 })
     );
+    const lidMarginMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xb77e6c, roughness: 0.54, metalness: 0.0 })
+    );
 
     const buildEye = (group: THREE.Group, lidGroup: THREE.Group, xPos: number) => {
       // Positioned cleanly inside sculpted recessed orbital sockets (IPD = 64mm -> ±0.032m)
-      const eyeZ = 0.0855;
+      const eyeZ = 0.086;
       group.position.set(xPos, CAM_ANATOMY.eyeYInHeadM, eyeZ);
       const ball = new THREE.Mesh(eyeGeo, eyeMat);
       group.add(ball);
       this.head.add(group);
 
-      // Curved anatomical upper eyelid shell + subtle upper lash shadow rim
+      // Curved anatomical upper eyelid shell tuned to sit naturally at upper iris rim (alert, non-sleepy!)
       lidGroup.position.set(xPos, CAM_ANATOMY.eyeYInHeadM, eyeZ);
       const upperLid = new THREE.Mesh(
-        this.trackGeo(new THREE.SphereGeometry(0.0143, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48)),
+        this.trackGeo(new THREE.SphereGeometry(0.0143, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.44)),
         this.skinMat
       );
-      upperLid.rotation.x = -0.18;
+      upperLid.rotation.x = -0.34;
       const lashLine = new THREE.Mesh(
-        this.trackGeo(new THREE.TorusGeometry(0.0138, 0.0010, 6, 14, Math.PI * 0.72)),
+        this.trackGeo(new THREE.TorusGeometry(0.0138, 0.00095, 6, 14, Math.PI * 0.72)),
         lashRimMat
       );
-      lashLine.rotation.set(0.14, 0, Math.PI * 0.14);
-      lashLine.position.set(0, 0.0016, 0.0032);
+      lashLine.rotation.set(0.04, 0, Math.PI * 0.14);
+      lashLine.position.set(0, 0.0036, 0.0032);
       lidGroup.add(upperLid, lashLine);
       this.head.add(lidGroup);
 
-      // Subtle lower eyelid rim with slight wetline contour
+      // Subtle lower eyelid contour & natural warm wetline margin hugging bottom of sclera
       const lowerLid = new THREE.Mesh(
-        this.trackGeo(new THREE.SphereGeometry(0.0140, 14, 8, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.30)),
+        this.trackGeo(new THREE.SphereGeometry(0.0140, 14, 8, 0, Math.PI * 2, Math.PI * 0.65, Math.PI * 0.28)),
         this.skinMat
       );
       lowerLid.position.set(xPos, CAM_ANATOMY.eyeYInHeadM, eyeZ);
-      this.head.add(lowerLid);
+      const lowerMargin = new THREE.Mesh(
+        this.trackGeo(new THREE.TorusGeometry(0.0135, 0.0007, 6, 12, Math.PI * 0.65)),
+        lidMarginMat
+      );
+      lowerMargin.rotation.set(0.16, 0, Math.PI * 1.175);
+      lowerMargin.position.set(xPos, CAM_ANATOMY.eyeYInHeadM - 0.0012, eyeZ + 0.0034);
+      this.head.add(lowerLid, lowerMargin);
     };
     buildEye(this.eyeL, this.eyelidL, CAM_ANATOMY.interpupillaryDistM * 0.5);
     buildEye(this.eyeR, this.eyelidR, -CAM_ANATOMY.interpupillaryDistM * 0.5);
@@ -1236,28 +1310,44 @@ export class CamJonesCharacter {
     this.buildLayeredAuburnBeard(cardGeo, qualityTier);
     this.head.add(this.beardFullGroup);
 
-    // --- 9. AUTHENTIC BLACK RECTANGULAR EYEGLASSES (matching Cam's uploaded portrait) ---
-    const frameMesh = new THREE.Mesh(this.trackGeo(buildGlassesFrameGeometry()), this.glassesFrameMat);
-    frameMesh.position.set(0, CAM_ANATOMY.eyeYInHeadM + 0.0015, 0.1105);
-    this.glassesGroup.add(frameMesh);
+    // --- 9. AUTHENTIC SLIM BLACK RECTANGULAR EYEGLASSES (matching Cam's uploaded portrait) ---
+    const frameGroup = buildGlassesFrameGroup(this.glassesFrameMat, (g) => this.trackGeo(g));
+    frameGroup.position.set(0, CAM_ANATOMY.eyeYInHeadM + 0.001, 0.1095);
+    this.glassesGroup.add(frameGroup);
 
-    // Clear anti-reflective coated optical lenses seated cleanly inside frame openings
-    const lensGeo = this.trackGeo(new THREE.PlaneGeometry(0.042, 0.0255));
+    // Ultra-clear anti-reflective coated optical lenses seated cleanly inside open frame rims
+    const lensShape = new THREE.Shape();
+    const lhw = 0.0205;
+    const lhh = 0.0114;
+    const lc = 0.0036;
+    lensShape.moveTo(-lhw + lc, lhh);
+    lensShape.lineTo(lhw - lc, lhh);
+    lensShape.quadraticCurveTo(lhw, lhh, lhw, lhh - lc);
+    lensShape.lineTo(lhw, -lhh + lc);
+    lensShape.quadraticCurveTo(lhw, -lhh, lhw - lc, -lhh);
+    lensShape.lineTo(-lhw + lc, -lhh);
+    lensShape.quadraticCurveTo(-lhw, -lhh, -lhw, -lhh + lc);
+    lensShape.lineTo(-lhw, lhh - lc);
+    lensShape.quadraticCurveTo(-lhw, lhh, -lhw + lc, lhh);
+    const lensGeo = this.trackGeo(new THREE.ShapeGeometry(lensShape, 6));
     for (const side of [-1, 1]) {
       const lens = new THREE.Mesh(lensGeo, lensMat);
-      lens.position.set(side * 0.0385, CAM_ANATOMY.eyeYInHeadM + 0.0015, 0.110);
+      lens.name = side === 1 ? 'CamGlassesLensL' : 'CamGlassesLensR';
+      lens.position.set(side * 0.0365, CAM_ANATOMY.eyeYInHeadM + 0.001, 0.1092);
       lens.renderOrder = 3;
+      lens.castShadow = false;
+      lens.receiveShadow = false;
       this.glassesGroup.add(lens);
 
-      // Curved temple arm hugging temples cleanly & hooking behind sculpted ear
+      // Slim curved temple arm hugging temples cleanly & resting behind sculpted ear
       const templeCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(side * 0.068, CAM_ANATOMY.eyeYInHeadM + 0.0115, 0.107),
-        new THREE.Vector3(side * 0.081, CAM_ANATOMY.eyeYInHeadM + 0.010, 0.048),
-        new THREE.Vector3(side * 0.085, CAM_ANATOMY.eyeYInHeadM + 0.006, -0.010),
-        new THREE.Vector3(side * 0.081, CAM_ANATOMY.eyeYInHeadM - 0.015, -0.030),
+        new THREE.Vector3(side * 0.0628, CAM_ANATOMY.eyeYInHeadM + 0.011, 0.106),
+        new THREE.Vector3(side * 0.081, CAM_ANATOMY.eyeYInHeadM + 0.0095, 0.048),
+        new THREE.Vector3(side * 0.086, CAM_ANATOMY.eyeYInHeadM + 0.0055, -0.008),
+        new THREE.Vector3(side * 0.0825, CAM_ANATOMY.eyeYInHeadM - 0.014, -0.029),
       ]);
       const temple = new THREE.Mesh(
-        this.trackGeo(new THREE.TubeGeometry(templeCurve, 12, 0.0021, 6, false)),
+        this.trackGeo(new THREE.TubeGeometry(templeCurve, 12, 0.00175, 6, false)),
         this.glassesFrameMat
       );
       this.glassesGroup.add(temple);
@@ -1547,11 +1637,12 @@ export class CamJonesCharacter {
     buildLeg(1, this.hipL, this.kneeL, this.ankleL);
     buildLeg(-1, this.hipR, this.kneeR, this.ankleR);
 
-    // Enable shadow casting/receiving on body meshes
+    // Enable shadow casting/receiving on body meshes (skip transparent optical glasses lenses!)
     this.root.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
+        const isLens = obj.name === 'CamGlassesLensL' || obj.name === 'CamGlassesLensR';
+        obj.castShadow = !isLens;
+        obj.receiveShadow = !isLens;
       }
     });
 
@@ -1565,42 +1656,58 @@ export class CamJonesCharacter {
 
   /**
    * Builds Cam's signature full reddish-brown/auburn beard & connected mustache:
-   * 1. Surface-conforming sculpted inner beard volume derived directly from `sculptCamHeadPoint`
-   *    (eliminates sparse see-through gaps while hugging cheekbones, jaw, and chin naturally).
-   * 2. Dense layered curved hair cards anchored to the exact sculpted face/jaw surface,
-   *    flowing organically along cheek/jawline growth directions with copper/auburn/chestnut variation.
+   * 1. Broad, rounded U-contoured inner beard volume derived directly from `sculptCamHeadPoint`
+   *    (eliminates pointed/conical chin & hanging curtain strips while conforming cleanly to cheeks & jaw).
+   * 2. Multi-layered directional curved hair cards following cheek, gonial jaw, and rounded chin planes
+   *    with rich copper/auburn/chestnut strand variation and strict clearance below glasses & in front of ears.
    */
   private buildLayeredAuburnBeard(
     cardGeo: THREE.BufferGeometry,
     tier: TextureQualityTier
   ): void {
-    // 1. Surface-conforming sculpted inner beard mass strictly constrained to front face/jaw/cheeks
-    //    (Three.js SphereGeometry +Z is phi = PI/2; span [0.14*PI, 0.86*PI] = +-65° strictly in front of ears!)
-    const shellGeo = new THREE.SphereGeometry(1, 24, 18, Math.PI * 0.14, Math.PI * 0.72, Math.PI * 0.56, Math.PI * 0.42);
+    // 1. Broad, rounded surface-conforming inner beard mass strictly constrained to front face/jaw/cheeks
+    //    (Three.js SphereGeometry +Z is phi = PI/2; span [0.16*PI, 0.84*PI] = +-61° strictly in front of ears!)
+    const shellGeo = new THREE.SphereGeometry(1, 26, 20, Math.PI * 0.16, Math.PI * 0.68, Math.PI * 0.59, Math.PI * 0.39);
     const sPos = shellGeo.attributes.position as THREE.BufferAttribute;
     const sUv = shellGeo.attributes.uv as THREE.BufferAttribute;
+    const maxBeardY = CAM_ANATOMY.eyeYInHeadM - 0.028; // Guaranteed clearance below glasses lower rim & cheekbones!
+
     for (let i = 0; i < sPos.count; i++) {
       const nx = sPos.getX(i);
       const ny = sPos.getY(i);
       const nz = sPos.getZ(i);
       const base = sculptCamHeadPoint(nx, ny, nz);
 
-      // Taper volume thickness cleanly along natural cheek-line & fuller rounded chin (longest at center chin)
-      const frontMask = Math.max(0, Math.min(1, (nz - 0.18) / 0.72));
-      const chinTaper = Math.exp(-Math.pow(nx / 0.52, 2));
-      const lowerMask = Math.max(0, Math.min(1, (-0.18 - ny) / 0.72));
+      // Natural diagonal cheek line: lower near nose/upper cheeks (-0.42), rising smoothly toward sideburns (-0.23)
+      const cheekTopNy = -0.42 + Math.min(1, Math.abs(nx) / 0.72) * 0.19;
+      const belowCheekLine = Math.max(0, Math.min(1, (cheekTopNy - ny) / 0.16));
+
+      // Broad U-shaped fullness across jaw sides & rounded chin (NO conical V-point at center!)
+      const frontMask = Math.max(0, Math.min(1, (nz - 0.16) / 0.70));
+      const broadU = Math.exp(-Math.pow(nx / 0.78, 2)); // wide rounded chin/jaw fullness
+      const jawSides = Math.exp(-Math.pow((Math.abs(nx) - 0.42) / 0.34, 2));
+      const lowerMask = Math.max(0, Math.min(1, (-0.32 - ny) / 0.58));
       const mouthClear =
         Math.exp(-Math.pow(nx / 0.24, 2)) *
-        Math.exp(-Math.pow((ny + 0.46) / 0.09, 2)) *
+        Math.exp(-Math.pow((ny + 0.47) / 0.095, 2)) *
         Math.max(0, nz);
-      const thickness = (0.0035 + lowerMask * (0.011 + chinTaper * 0.006)) * frontMask * (1 - mouthClear * 0.78);
 
-      // Push slightly outward along facial surface + gentle rounded downward chin fullness
-      const outX = base.x + nx * thickness * 0.72;
-      const outY = base.y - lowerMask * frontMask * (0.009 + chinTaper * 0.013) + mouthClear * 0.002;
-      const outZ = Math.max(0.012, base.z + nz * thickness * 1.15);
+      const thickness =
+        belowCheekLine *
+        (0.003 + lowerMask * (0.0115 + broadU * 0.0045 + jawSides * 0.004)) *
+        frontMask *
+        (1 - mouthClear * 0.84);
+
+      // Tuck upper border vertices slightly inside facial skin so zero hard shelf ever protrudes on cheeks
+      const tuck = (1 - belowCheekLine) * -0.0028;
+      const outX = base.x + nx * (thickness * 0.88 + tuck + lowerMask * jawSides * belowCheekLine * 0.0055);
+      const outY = Math.min(
+        maxBeardY,
+        base.y - lowerMask * frontMask * belowCheekLine * (0.0085 + broadU * 0.0075 + jawSides * 0.0045) + mouthClear * 0.002
+      );
+      const outZ = Math.max(0.012, base.z + nz * (thickness * 1.10 + tuck));
       sPos.setXYZ(i, outX, outY, outZ);
-      sUv.setXY(i, 0.5 + Math.atan2(nx, nz) / (Math.PI * 2), Math.max(0, Math.min(1, (-ny - 0.15) / 0.85)));
+      sUv.setXY(i, 0.5 + Math.atan2(nx, nz) / (Math.PI * 2), Math.max(0, Math.min(1, (-ny - 0.22) / 0.78)));
     }
     shellGeo.computeVertexNormals();
     const underBeard = new THREE.Mesh(this.trackGeo(shellGeo), this.beardBaseMat);
@@ -1615,61 +1722,61 @@ export class CamJonesCharacter {
     };
 
     const hairTints = [
-      new THREE.Color(0xdcc2ad), // warm natural auburn
-      new THREE.Color(0xc98f6d), // rich copper-chestnut
-      new THREE.Color(0xb2734f), // warm burnt sienna
-      new THREE.Color(0x925b3e), // deep chestnut shadow
-      new THREE.Color(0xe3b18a), // sunlit ginger-copper highlight
+      new THREE.Color(0xdcb08e), // rich warm copper-auburn
+      new THREE.Color(0xc47e54), // natural copper-chestnut
+      new THREE.Color(0xab643d), // deep burnt auburn
+      new THREE.Color(0x884c2e), // dark chestnut under-shadow
+      new THREE.Color(0xe6ac7c), // sunlit ginger-copper highlight
     ];
 
     const upperCards: Array<{ pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3; tint: THREE.Color }> = [];
     const lowerJawCards: Array<{ pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3; tint: THREE.Color }> = [];
     const extraFullCards: Array<{ pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3; tint: THREE.Color }> = [];
 
-    const densityScale = tier === 'low' ? 0.78 : 1.05;
+    const densityScale = tier === 'low' ? 0.80 : 1.08;
     const dirScratch = new THREE.Vector3();
 
-    // A. Full Connected Mustache (sweeping smoothly from philtrum down into mouth corners & cheek beard)
-    const stacheCount = Math.round(38 * densityScale);
+    // A. Full Sweeping Connected Mustache (flows seamlessly from philtrum down around mouth into beard!)
+    const stacheCount = Math.round(46 * densityScale);
     for (let i = 0; i < stacheCount; i++) {
       const u = (i / (stacheCount - 1)) * 2 - 1;
       const absU = Math.abs(u);
-      dirScratch.set(u * 0.34, -0.35 - absU * absU * 0.11, 0.92 - absU * 0.14).normalize();
+      dirScratch.set(u * 0.36, -0.39 - absU * absU * 0.12, 0.90 - absU * 0.14).normalize();
       const surf = sculptCamHeadPoint(dirScratch.x, dirScratch.y, dirScratch.z);
-      const w = 0.0135 + rand() * 0.0045;
-      const h = 0.019 + absU * 0.011 + rand() * 0.004;
+      const w = 0.013 + rand() * 0.004;
+      const h = 0.018 + absU * 0.011 + rand() * 0.004;
       upperCards.push({
         pos: new THREE.Vector3(
           surf.x + (rand() - 0.5) * 0.002,
-          surf.y + 0.002 + (rand() - 0.5) * 0.002,
-          surf.z + 0.0035 + (rand() - 0.5) * 0.0015
+          Math.min(maxBeardY - 0.015, surf.y + 0.001 + (rand() - 0.5) * 0.0015),
+          surf.z + 0.0038 + (rand() - 0.5) * 0.0015
         ),
-        rot: new THREE.Euler(-0.18 + rand() * 0.08, u * 0.42, -u * 0.48 + (rand() - 0.5) * 0.08),
+        rot: new THREE.Euler(-0.14 + rand() * 0.07, u * 0.44, -u * 0.52 + (rand() - 0.5) * 0.07),
         scale: new THREE.Vector3(w, h, 0.014),
         tint: hairTints[Math.floor(rand() * hairTints.length)],
       });
     }
 
-    // B. Surface-conforming cheek transitions, sideburns & upper jaw (follows natural cheek-line downward!)
+    // B. Surface-conforming cheek transitions, sideburns & broad jawline (follows natural diagonal cheek line!)
     const cheekLayers = [
-      { nyMin: -0.22, nyMax: -0.38, outOff: 0.0045, len: 0.028, count: Math.round(48 * densityScale), target: upperCards },
-      { nyMin: -0.36, nyMax: -0.56, outOff: 0.0075, len: 0.036, count: Math.round(60 * densityScale), target: lowerJawCards },
-      { nyMin: -0.52, nyMax: -0.74, outOff: 0.0105, len: 0.044, count: Math.round(64 * densityScale), target: lowerJawCards },
+      { nyMin: -0.38, nyMax: -0.50, outOff: 0.0042, len: 0.023, count: Math.round(52 * densityScale), target: upperCards },
+      { nyMin: -0.45, nyMax: -0.60, outOff: 0.0076, len: 0.031, count: Math.round(68 * densityScale), target: lowerJawCards },
+      { nyMin: -0.56, nyMax: -0.76, outOff: 0.0108, len: 0.036, count: Math.round(72 * densityScale), target: lowerJawCards },
     ];
 
     for (const layer of cheekLayers) {
       for (let i = 0; i < layer.count; i++) {
-        // Strictly anterior jawline & cheeks (+-1.12 rad = +-64 deg, cleanly stopping in front of ears!)
-        const angle = ((i + rand() * 0.42) / layer.count) * 2.24 - 1.12;
+        // Strictly anterior jawline & cheeks (+-1.06 rad = +-60.7 deg, cleanly stopping in front of ears!)
+        const angle = ((i + rand() * 0.40) / layer.count) * 2.12 - 1.06;
         const absA = Math.abs(angle);
 
-        // Cheek-line rises higher toward sideburns (outer angles) and dips cleanly around mouth/soul-patch
+        // Natural diagonal cheek-line: low near mouth corners/nose, rising smoothly toward sideburns
         let ny = THREE.MathUtils.lerp(layer.nyMin, layer.nyMax, rand());
-        if (absA > 0.62) {
-          ny += (absA - 0.62) * 0.16; // natural sideburn rise toward temples
+        if (absA > 0.52) {
+          ny += (absA - 0.52) * 0.28;
         }
-        if (absA < 0.30 && ny > -0.52) {
-          ny = -0.54 - rand() * 0.08; // clear mouth opening, populate soul-patch cleanly under lower lip
+        if (absA < 0.31 && ny > -0.52) {
+          ny = -0.54 - rand() * 0.08; // clear mouth opening & nose alae, populate soul-patch cleanly under lower lip
         }
 
         const horiz = Math.sqrt(Math.max(0.08, 1 - ny * ny));
@@ -1677,65 +1784,68 @@ export class CamJonesCharacter {
         const nz = Math.cos(angle) * horiz;
         const surf = sculptCamHeadPoint(nx, ny, nz);
 
-        const cardW = 0.017 + rand() * 0.006;
-        // Gently longer toward center chin, tapering smoothly along outer cheeks/jaw
-        const chinCurve = 1.0 - absA * 0.24;
-        const cardH = layer.len * (0.86 + rand() * 0.24) * chinCurve;
+        const cardW = 0.018 + rand() * 0.0055;
+        // Uniform broad masculine fullness across chin AND jaw sides (eliminates narrow V-taper!)
+        const uShapeFullness = 0.94 + Math.cos(absA * 0.72) * 0.10;
+        const cardH = layer.len * (0.88 + rand() * 0.20) * uShapeFullness;
 
-        // Tilt inward subtly along the jawline contour so beard curves under the chin instead of hanging straight
-        const underJawPitch = ny < -0.50 ? 0.22 + (-0.50 - ny) * 0.68 : -0.06 - rand() * 0.08;
+        // Follow facial surface closely & curve cleanly under the jaw (zero hanging curtain look)
+        const underJawPitch = ny < -0.48 ? 0.28 + (-0.48 - ny) * 0.78 : -0.04 - rand() * 0.06;
         layer.target.push({
           pos: new THREE.Vector3(
-            surf.x + nx * layer.outOff,
-            surf.y + 0.002,
-            surf.z + nz * (layer.outOff + 0.002)
+            surf.x + nx * (layer.outOff + (ny < -0.45 ? 0.0025 : 0)),
+            Math.min(maxBeardY, surf.y + 0.0015),
+            surf.z + nz * (layer.outOff + 0.0025)
           ),
           rot: new THREE.Euler(
             underJawPitch,
-            angle + (rand() - 0.5) * 0.12,
-            -Math.sin(angle) * 0.20 + (rand() - 0.5) * 0.08
+            angle + (rand() - 0.5) * 0.10,
+            -Math.sin(angle) * 0.22 + (rand() - 0.5) * 0.06
           ),
-          scale: new THREE.Vector3(cardW, cardH, 0.016),
+          scale: new THREE.Vector3(cardW, cardH, 0.015),
           tint: hairTints[Math.floor(rand() * hairTints.length)],
         });
       }
     }
 
-    // C. Full Rounded Lower Chin & Under-Jaw Beard Layer (gives Cam's cohesive sculpted tapered fullness)
-    const lowerCount = Math.round(74 * densityScale);
+    // C. Broad Rounded Lower Chin & Under-Jaw Beard Layer (full rounded masculine U-bottom, zero pointed cone!)
+    const lowerCount = Math.round(80 * densityScale);
     for (let i = 0; i < lowerCount; i++) {
-      const angle = ((i + rand() * 0.5) / lowerCount) * 1.92 - 0.96;
+      const angle = ((i + rand() * 0.48) / lowerCount) * 1.88 - 0.94;
       const absA = Math.abs(angle);
-      const ny = -0.68 - rand() * 0.20;
+      const ny = -0.66 - rand() * 0.20;
       const horiz = Math.sqrt(Math.max(0.06, 1 - ny * ny));
       const nx = Math.sin(angle) * horiz;
       const nz = Math.cos(angle) * horiz;
       const surf = sculptCamHeadPoint(nx, ny, nz);
 
-      const chinFocus = Math.cos(absA * 1.15);
-      const cardW = 0.017 + rand() * 0.0065;
-      const cardH = (0.022 + chinFocus * 0.022 + rand() * 0.010);
+      // Smooth rounded U-arc across the entire lower chin & jaw corners
+      const roundedArc = Math.pow(Math.max(0, Math.cos(absA * 0.95)), 0.55);
+      const cardW = 0.0185 + rand() * 0.006;
+      const cardH = 0.020 + roundedArc * 0.014 + rand() * 0.007;
 
       extraFullCards.push({
         pos: new THREE.Vector3(
-          surf.x + nx * 0.009,
-          surf.y - 0.002 - chinFocus * 0.006,
+          surf.x + nx * 0.012,
+          Math.min(maxBeardY, surf.y - 0.002 - roundedArc * 0.004),
           surf.z + nz * 0.013
         ),
         rot: new THREE.Euler(
-          0.34 + rand() * 0.16,
-          angle + (rand() - 0.5) * 0.14,
-          -Math.sin(angle) * 0.16 + (rand() - 0.5) * 0.08
+          0.42 + rand() * 0.18,
+          angle + (rand() - 0.5) * 0.12,
+          -Math.sin(angle) * 0.16 + (rand() - 0.5) * 0.07
         ),
-        scale: new THREE.Vector3(cardW, cardH, 0.016),
+        scale: new THREE.Vector3(cardW, cardH, 0.015),
         tint: hairTints[Math.floor(rand() * hairTints.length)],
       });
     }
 
     const buildInstancedCards = (
-      items: Array<{ pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3; tint: THREE.Color }>
+      items: Array<{ pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3; tint: THREE.Color }>,
+      name: string
     ): THREE.InstancedMesh => {
       const inst = new THREE.InstancedMesh(cardGeo, this.beardCardMat, items.length);
+      inst.name = name;
       const dummy = new THREE.Object3D();
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
@@ -1754,9 +1864,9 @@ export class CamJonesCharacter {
       return inst;
     };
 
-    this.beardFullGroup.add(buildInstancedCards(upperCards));
-    this.beardLowerJawGroup.add(buildInstancedCards(lowerJawCards));
-    this.beardTrimExtra.add(buildInstancedCards(extraFullCards));
+    this.beardFullGroup.add(buildInstancedCards(upperCards, 'CamBeardUpperCards'));
+    this.beardLowerJawGroup.add(buildInstancedCards(lowerJawCards, 'CamBeardLowerCards'));
+    this.beardTrimExtra.add(buildInstancedCards(extraFullCards, 'CamBeardFullCards'));
     this.beardLowerJawGroup.add(this.beardTrimExtra);
     this.beardFullGroup.add(this.beardLowerJawGroup);
   }
@@ -2015,7 +2125,17 @@ export class CamJonesCharacter {
     }
     const blinkWindow = this.blinkTimer < 0.13 ? Math.sin((this.blinkTimer / 0.13) * Math.PI) : 0;
     this.blinkAmount = THREE.MathUtils.damp(this.blinkAmount, blinkWindow, 24, safeDt || 0.016);
-    const restingHood = this.appearance.expression === 'alert' ? 0.02 : this.appearance.expression === 'relaxed' ? 0.10 : 0.18;
+    // Natural alert resting eyelid pose (eliminates sleepy/droopy lids while preserving full blinking!)
+    const restingHood =
+      this.appearance.expression === 'alert'
+        ? -0.14
+        : this.appearance.expression === 'focused'
+          ? -0.06
+          : this.appearance.expression === 'determined'
+            ? -0.04
+            : this.appearance.expression === 'relaxed'
+              ? -0.02
+              : 0.02;
     this.eyelidL.rotation.x = restingHood + this.blinkAmount * (0.86 - restingHood);
     this.eyelidR.rotation.x = restingHood + this.blinkAmount * (0.86 - restingHood);
 
@@ -2470,7 +2590,21 @@ export class CamJonesCharacter {
       elbowBendL = -1.35;
     }
 
-    if (equipOffset > 0.01) {
+    if (input.portraitMode) {
+      // Character Studio face_closeup portrait posture: arms relaxed cleanly down at sides,
+      // head centered forward so zero weapon, optic, or gloved hand ever intrudes into the frame!
+      targetSpineYaw = 0;
+      targetSpinePitch = 0.01;
+      targetHeadYaw = Math.sin(this.elapsed * 0.45) * 0.035;
+      targetHeadPitch = 0;
+      armPitchR = 0.06;
+      armYawR = 0.05;
+      elbowBendR = -0.16;
+      wristRollR = 0;
+      armPitchL = 0.06;
+      armYawL = -0.05;
+      elbowBendL = -0.16;
+    } else if (equipOffset > 0.01) {
       armPitchR += equipOffset * 0.65;
       armPitchL += equipOffset * 0.45;
     }
@@ -2569,6 +2703,7 @@ export class CamJonesCharacter {
     }
 
     const allowLeftIk =
+      !input.portraitMode &&
       Boolean(resolvedIkTarget) &&
       !isSwimming &&
       !isInteract &&
@@ -2604,6 +2739,63 @@ export class CamJonesCharacter {
     } else {
       this.wristL.rotation.set(0, 0, 0);
     }
+  }
+
+  /**
+   * Read-only face & character inspection metrics for automated QA regression tests.
+   */
+  public getFaceInspectionMetrics(): {
+    eyelidLRotX: number;
+    eyelidRRotX: number;
+    blinkAmount: number;
+    glassesVisible: boolean;
+    glassesLensOpacity: number;
+    glassesMinYInHead: number;
+    beardMaxYInHead: number;
+    beardMinZInHead: number;
+    earCount: number;
+  } {
+    this.head.updateMatrixWorld(true);
+    const invHead = new THREE.Matrix4().copy(this.head.matrixWorld).invert();
+
+    const glassesBox = new THREE.Box3();
+    this.glassesGroup.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.name === 'CamGlassesFrame') {
+        o.geometry.computeBoundingBox();
+        if (o.geometry.boundingBox) {
+          const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(invHead);
+          glassesBox.union(b);
+        }
+      }
+    });
+
+    const beardBox = new THREE.Box3();
+    this.beardFullGroup.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.name === 'CamBeardVolume') {
+        o.geometry.computeBoundingBox();
+        if (o.geometry.boundingBox) {
+          const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(invHead);
+          beardBox.union(b);
+        }
+      }
+    });
+
+    let earCount = 0;
+    for (const child of this.head.children) {
+      if (child.name === 'CamEarL' || child.name === 'CamEarR') earCount++;
+    }
+
+    return {
+      eyelidLRotX: this.eyelidL.rotation.x,
+      eyelidRRotX: this.eyelidR.rotation.x,
+      blinkAmount: this.blinkAmount,
+      glassesVisible: this.glassesGroup.visible,
+      glassesLensOpacity: this.glassesLensMat.opacity,
+      glassesMinYInHead: glassesBox.isEmpty() ? CAM_ANATOMY.eyeYInHeadM - 0.017 : glassesBox.min.y,
+      beardMaxYInHead: beardBox.isEmpty() ? 0 : beardBox.max.y,
+      beardMinZInHead: beardBox.isEmpty() ? 0 : beardBox.min.z,
+      earCount,
+    };
   }
 
   public dispose(): void {

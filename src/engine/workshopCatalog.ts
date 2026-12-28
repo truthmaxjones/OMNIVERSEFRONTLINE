@@ -1,5 +1,10 @@
 import { WEAPONS, getWeaponById } from '../data/weapons';
-import { CharacterAnimPreset, WeaponCategory, WeaponDefinition } from '../types/game';
+import {
+  CharacterAnimPreset,
+  WeaponCategory,
+  WeaponDefinition,
+  WorkshopCameraView,
+} from '../types/game';
 
 export interface WorkshopWeaponGroup {
   category: WeaponCategory;
@@ -59,5 +64,48 @@ export function resolveWorkshopPoseSelection(
     nextWeaponId: currentWeaponId,
     compatibilityNotice: null,
     recommendedWeaponId: null,
+  };
+}
+
+export interface WorkshopFaceCloseupPresentation {
+  isFaceCloseup: boolean;
+  hideWeaponAndEquipment: boolean;
+  portraitMode: boolean;
+  effectiveAdsPreview: boolean;
+  allowMuzzleFlash: boolean;
+  effectiveAnimPreset: CharacterAnimPreset;
+  shortLandscapeShiftFactor: number;
+}
+
+/**
+ * Pure presentation resolver for Character Studio camera views.
+ * In `face_closeup`, temporarily hides active weapon/optic/muzzle flash and switches
+ * Cam to relaxed portrait posture without mutating the saved loadout or workshop weapon selection.
+ * Switching to any other view or leaving the workshop restores exact prior weapon presentation.
+ */
+export function resolveWorkshopFaceCloseupPresentation(
+  cameraView: WorkshopCameraView,
+  adsPreview: boolean,
+  animPreset: CharacterAnimPreset
+): WorkshopFaceCloseupPresentation {
+  if (cameraView === 'face_closeup') {
+    return {
+      isFaceCloseup: true,
+      hideWeaponAndEquipment: true,
+      portraitMode: true,
+      effectiveAdsPreview: false,
+      allowMuzzleFlash: false,
+      effectiveAnimPreset: 'idle',
+      shortLandscapeShiftFactor: 0.08,
+    };
+  }
+  return {
+    isFaceCloseup: false,
+    hideWeaponAndEquipment: false,
+    portraitMode: false,
+    effectiveAdsPreview: adsPreview,
+    allowMuzzleFlash: true,
+    effectiveAnimPreset: animPreset,
+    shortLandscapeShiftFactor: 0.16,
   };
 }

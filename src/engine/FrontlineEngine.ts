@@ -49,7 +49,9 @@ import { GameEventBus } from './events/gameEvents';
 import { resolveReloadStyle, WeaponActionStateMachine } from './weapons/weaponActionStateMachine';
 import { FpHandRig } from './weapons/fpHandRig';
 import { computeAdsFpRootTransform } from './weapons/sightAlignment';
+import { getOpticViewingSpec } from './weapons/opticReticles';
 import { seatThirdPersonWeaponInMount } from './weapons/thirdPersonAlignment';
+import { resolveWorkshopFaceCloseupPresentation } from './workshopCatalog';
 import {
   AdaptiveResState,
   createAdaptiveResState,
@@ -287,6 +289,7 @@ export class FrontlineEngine {
   private workshopAnimLoop = true;
   private workshopWeaponId = 'm4a1';
   private workshopAdsPreview = false;
+  private workshopCameraView: WorkshopCameraView = 'full_front';
   private workshopFireTimer = 0;
   private workshopFireDuration = 0.24;
 
@@ -746,12 +749,13 @@ export class FrontlineEngine {
       this.camCharacter.setSkeletonVisible(opts.skeletonVisible);
     }
     if (opts.cameraView) {
+      this.workshopCameraView = opts.cameraView;
       const views: Record<WorkshopCameraView, { yaw: number; pitch: number; dist: number; y: number }> = {
         full_front: { yaw: 0.08, pitch: 0.04, dist: 3.1, y: 0.9 },
         three_quarter: { yaw: 0.48, pitch: 0.06, dist: 2.85, y: 0.92 },
         side_profile: { yaw: Math.PI / 2, pitch: 0.04, dist: 2.85, y: 0.92 },
         rear_gear: { yaw: Math.PI - 0.18, pitch: 0.06, dist: 2.85, y: 0.94 },
-        face_closeup: { yaw: 0.14, pitch: 0.02, dist: 0.68, y: 1.66 },
+        face_closeup: { yaw: 0.06, pitch: 0.01, dist: 0.56, y: 1.655 },
         upper_body: { yaw: 0.28, pitch: 0.05, dist: 1.44, y: 1.38 },
       };
       const v = views[opts.cameraView];
@@ -760,6 +764,12 @@ export class FrontlineEngine {
       this.workshopGoalDist = v.dist;
       this.workshopGoalY = v.y;
       this.workshopTransitionActive = true;
+      if (this.activeThirdPersonWeapon) {
+        this.activeThirdPersonWeapon.root.visible = opts.cameraView !== 'face_closeup';
+      }
+      if (opts.cameraView === 'face_closeup') {
+        this.workshopMuzzleFlash.visible = false;
+      }
     }
   }
 
@@ -797,6 +807,8 @@ export class FrontlineEngine {
       def.id,
       def.category
     );
+    this.activeThirdPersonWeapon.root.visible =
+      this.screen !== 'character_workshop' || this.workshopCameraView !== 'face_closeup';
     this.camCharacter.weaponMount.add(this.activeThirdPersonWeapon.root);
   }
 
@@ -809,12 +821,22 @@ export class FrontlineEngine {
     if (opts.weaponId && opts.weaponId !== this.gunsmithWeaponId) {
       this.gunsmithWeaponId = opts.weaponId;
       this.rebuildGunsmithWeapon(opts.weaponId);
+      this.gunsmithPivot.rotation.set(0, 0, 0);
+      this.gunsmithWeapon?.setMagDrop(0);
+      this.gunsmithWeapon?.setBoltCycle(0);
+      this.gunsmithWeapon?.setFeedCoverOpen?.(0);
     }
     if (typeof opts.explodeAmount === 'number') {
       this.gunsmithExplodeTarget = opts.explodeAmount;
     }
     if (opts.animMode) {
       this.gunsmithAnimMode = opts.animMode;
+      if (opts.animMode === 'idle' || opts.animMode === 'ads_sight') {
+        this.gunsmithPivot.rotation.set(0, 0, 0);
+        this.gunsmithWeapon?.setMagDrop(0);
+        this.gunsmithWeapon?.setBoltCycle(0);
+        this.gunsmithWeapon?.setFeedCoverOpen?.(0);
+      }
     }
     if (opts.resetView) {
       this.gunsmithYaw = 0.22;
@@ -826,7 +848,7 @@ export class FrontlineEngine {
   public adjustStudioZoom(delta: number): void {
     if (this.screen === 'character_workshop') {
       this.workshopTransitionActive = false;
-      this.workshopDist = THREE.MathUtils.clamp(this.workshopDist + delta, 0.72, 4.2);
+      this.workshopDist = THREE.MathUtils.clamp(this.workshopDist + delta, 0.46, 4.2);
     } else if (this.screen === 'gunsmith_studio') {
       this.gunsmithDist = THREE.MathUtils.clamp(this.gunsmithDist + delta, 0.45, 2.2);
     }
@@ -1093,6 +1115,12 @@ export class FrontlineEngine {
     this.fpRoot.visible = screen === 'playing' && this.perspective === 'first_person';
     this.workshopMuzzleFlash.visible = false;
     this.workshopFireTimer = 0;
+    if (screen !== 'character_workshop') {
+      this.workshopCameraView = 'full_front';
+      if (this.activeThirdPersonWeapon) {
+        this.activeThirdPersonWeapon.root.visible = true;
+      }
+    }
     this.particleMesh.visible = screen === 'playing';
     this.tracerMesh.visible = screen === 'playing';
     this.decalPool.forEach((d) => {
@@ -1524,8 +1552,8 @@ export class FrontlineEngine {
     this.cameraTrauma = Math.min(1.0, this.cameraTrauma + 0.16 * stabScale);
     this.cameraPitch = Math.min(1.12, this.cameraPitch + 0.014 * stabScale);
 
-    // Spawn muzzle flash briefly
-    this.fpMuzzleFlash.visible = this.perspective === 'first_person';
+    // Spawn muzzle flash briefly (suppressed while full-aperture magnified scope hides 3D viewmodel)
+    this.fpMuzzleFlash.visible = this.perspective === 'first_person' && this.fpRoot.visible;
     this.fpMuzzleFlash.scale.setScalar(isSuppressed ? 0.45 : 1.0);
 
     // Determine firing origin & aim vector from center camera ray
@@ -1803,18 +1831,32 @@ export class FrontlineEngine {
 
   private updateCharacterWorkshop(dt: number): void {
     if (this.workshopTransitionActive) {
-      const k = 7.5;
-      this.workshopYaw = THREE.MathUtils.damp(this.workshopYaw, this.workshopGoalYaw, k, dt);
-      this.workshopPitch = THREE.MathUtils.damp(this.workshopPitch, this.workshopGoalPitch, k, dt);
-      this.workshopDist = THREE.MathUtils.damp(this.workshopDist, this.workshopGoalDist, k, dt);
-      this.workshopTargetY = THREE.MathUtils.damp(this.workshopTargetY, this.workshopGoalY, k, dt);
-      if (
-        Math.abs(this.workshopYaw - this.workshopGoalYaw) < 0.005 &&
-        Math.abs(this.workshopDist - this.workshopGoalDist) < 0.005
-      ) {
+      if (this.isSoftwareGl) {
+        this.workshopYaw = this.workshopGoalYaw;
+        this.workshopPitch = this.workshopGoalPitch;
+        this.workshopDist = this.workshopGoalDist;
+        this.workshopTargetY = this.workshopGoalY;
         this.workshopTransitionActive = false;
+      } else {
+        const k = 16;
+        this.workshopYaw = THREE.MathUtils.damp(this.workshopYaw, this.workshopGoalYaw, k, dt);
+        this.workshopPitch = THREE.MathUtils.damp(this.workshopPitch, this.workshopGoalPitch, k, dt);
+        this.workshopDist = THREE.MathUtils.damp(this.workshopDist, this.workshopGoalDist, k, dt);
+        this.workshopTargetY = THREE.MathUtils.damp(this.workshopTargetY, this.workshopGoalY, k, dt);
+        if (
+          Math.abs(this.workshopYaw - this.workshopGoalYaw) < 0.005 &&
+          Math.abs(this.workshopDist - this.workshopGoalDist) < 0.005
+        ) {
+          this.workshopTransitionActive = false;
+        }
       }
     }
+
+    const facePres = resolveWorkshopFaceCloseupPresentation(
+      this.workshopCameraView,
+      this.workshopAdsPreview,
+      this.workshopAnimPreset
+    );
 
     const baseY = -45;
     const isShortLandscape = (this.container.clientHeight || window.innerHeight) <= 520;
@@ -1823,13 +1865,22 @@ export class FrontlineEngine {
     const cy = targetY + Math.sin(this.workshopPitch) * this.workshopDist;
     const cz = Math.cos(this.workshopYaw) * Math.cos(this.workshopPitch) * this.workshopDist;
 
-    // On short landscape phones, shift aim slightly right so Cam centers cleanly in the left 60% viewport
+    // On short landscape phones, shift aim slightly right so Cam centers cleanly in the left viewport
     const rightX = Math.cos(this.workshopYaw);
     const rightZ = -Math.sin(this.workshopYaw);
-    const sideShift = isShortLandscape ? this.workshopDist * 0.16 : 0;
+    const sideShift = isShortLandscape ? this.workshopDist * facePres.shortLandscapeShiftFactor : 0;
 
     this.camera.position.set(cx + rightX * sideShift, cy, cz + rightZ * sideShift);
     this.camera.lookAt(rightX * sideShift, targetY, rightZ * sideShift);
+
+    // Subtle portrait-calibrated studio key light in face_closeup for clear eyes & nose/beard modeling
+    if (facePres.isFaceCloseup) {
+      this.sunLight.position.set(1.8, -42.3, 3.2);
+      this.sunLight.target.position.set(0, -43.35, 0);
+    } else {
+      this.sunLight.position.set(4, -39, 5);
+      this.sunLight.target.position.set(0, -44, 0);
+    }
 
     // Sync equipped workshop weapon & Animation Review Harness (play/pause + speed + loop + scrub + reload + independent Fire/ADS previews)
     const workshopDef = getWeaponById(this.workshopWeaponId);
@@ -1849,13 +1900,14 @@ export class FrontlineEngine {
       this.workshopFireTimer = Math.max(0, this.workshopFireTimer - dt);
       const fireAge = this.workshopFireDuration - this.workshopFireTimer;
       const fireNorm = THREE.MathUtils.clamp(fireAge / Math.max(0.05, this.workshopFireDuration), 0, 1);
-      workshopFireRecoil = Math.pow(1 - fireNorm, 2.2);
-      workshopFireBolt = Math.sin(Math.min(1, fireNorm * 1.4) * Math.PI);
-      showWorkshopFlash = fireAge < 0.065;
+      workshopFireRecoil = facePres.portraitMode ? 0 : Math.pow(1 - fireNorm, 2.2);
+      workshopFireBolt = facePres.portraitMode ? 0 : Math.sin(Math.min(1, fireNorm * 1.4) * Math.PI);
+      showWorkshopFlash = facePres.allowMuzzleFlash && fireAge < 0.065;
     }
 
     if (this.activeThirdPersonWeapon) {
-      if (this.workshopAnimPreset === 'reload') {
+      this.activeThirdPersonWeapon.root.visible = !facePres.hideWeaponAndEquipment;
+      if (!facePres.hideWeaponAndEquipment && this.workshopAnimPreset === 'reload') {
         const isTubular =
           workshopReloadStyle === 'shotgun_pump' || workshopReloadStyle === 'shotgun_auto';
         const magOut =
@@ -1885,34 +1937,38 @@ export class FrontlineEngine {
     }
 
     const effectiveWorkshopAim =
-      this.workshopAdsPreview ||
-      this.workshopAnimPreset === 'weapon_aim' ||
-      this.workshopAnimPreset === 'sniper_stand' ||
-      this.workshopAnimPreset === 'sniper_kneel' ||
-      this.workshopAnimPreset === 'sniper_prone';
+      !facePres.portraitMode &&
+      (facePres.effectiveAdsPreview ||
+        this.workshopAnimPreset === 'weapon_aim' ||
+        this.workshopAnimPreset === 'sniper_stand' ||
+        this.workshopAnimPreset === 'sniper_kneel' ||
+        this.workshopAnimPreset === 'sniper_prone');
 
     this.camCharacter.update(dt, {
-      preset: this.workshopAnimPreset,
+      preset: facePres.effectiveAnimPreset,
       moveSpeed: 0,
       strafeSpeed: 0,
       isGrounded: true,
       isAiming: effectiveWorkshopAim,
-      waterDepth: this.workshopAnimPreset === 'swim' ? 1.5 : 0,
+      waterDepth: !facePres.portraitMode && this.workshopAnimPreset === 'swim' ? 1.5 : 0,
       recoilKick: workshopFireRecoil,
       interactTimer: 0,
       weatherRain: this.workshopLighting === 'overcast_rain',
       weaponId: workshopDef.id,
-      foregripAnchorObj: this.activeThirdPersonWeapon?.foregripAnchor ?? null,
+      foregripAnchorObj: facePres.hideWeaponAndEquipment
+        ? null
+        : (this.activeThirdPersonWeapon?.foregripAnchor ?? null),
       reloadStyle: workshopReloadStyle,
       weaponCategory: workshopDef.category,
       boltCycle01: workshopFireBolt,
       paused: this.workshopAnimPaused,
-      manualScrubPhase01: this.workshopAnimScrub01,
+      manualScrubPhase01: facePres.portraitMode ? null : this.workshopAnimScrub01,
       playbackSpeed: this.workshopAnimSpeed,
       loop: this.workshopAnimLoop,
+      portraitMode: facePres.portraitMode,
     });
 
-    if (showWorkshopFlash && this.activeThirdPersonWeapon) {
+    if (showWorkshopFlash && this.activeThirdPersonWeapon && !facePres.hideWeaponAndEquipment) {
       this.camCharacter.root.updateMatrixWorld(true);
       this.activeThirdPersonWeapon.muzzleTip.getWorldPosition(_v1);
       this.workshopMuzzleFlash.position.copy(_v1);
@@ -2261,7 +2317,10 @@ export class FrontlineEngine {
 
     // Smoothly damp ADS blend (disables while reloading so sights clear cleanly)
     const targetAds01 = this.aiming && !this.reloading ? 1 : 0;
-    this.adsBlend01 = THREE.MathUtils.damp(this.adsBlend01, targetAds01, 13, dt);
+    this.adsBlend01 = THREE.MathUtils.damp(this.adsBlend01, targetAds01, 18, dt);
+    if (this.isSoftwareGl && Math.abs(this.adsBlend01 - targetAds01) < 0.05) {
+      this.adsBlend01 = targetAds01;
+    }
 
     const activeSightMeta = this.fpWeapon?.sightMeta;
     const baseFov = sprinting ? 68 : 62;
@@ -2272,17 +2331,24 @@ export class FrontlineEngine {
           ? 32
           : 46;
     const targetFov = THREE.MathUtils.lerp(baseFov, adsTargetFov, this.adsBlend01);
-    this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 12, dt);
+    this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 14, dt);
     this.camera.near = this.perspective === 'first_person' && this.adsBlend01 > 0.3 ? 0.022 : 0.035;
     this.camera.updateProjectionMatrix();
 
     if (this.perspective === 'first_person') {
-      this.fpRoot.visible = true;
+      const sightViewingSpec = activeSightMeta
+        ? getOpticViewingSpec(activeSightMeta.sightType)
+        : null;
+      const hideFpForMagnifiedScope = Boolean(
+        sightViewingSpec?.isMagnifiedScope &&
+          this.adsBlend01 >= sightViewingSpec.fullApertureHandoffBlend
+      );
+      this.fpRoot.visible = !hideFpForMagnifiedScope;
       const walkBob =
         this.isGrounded && horizSpeed > 0.3
-          ? Math.sin(this.elapsed * (sprinting ? 11 : 7.5)) * (0.012 * (1 - this.adsBlend01 * 0.78))
+          ? Math.sin(this.elapsed * (sprinting ? 11 : 7.5)) * (0.012 * (1 - this.adsBlend01 * 0.85))
           : 0;
-      const swayScale = 1 - this.adsBlend01 * 0.72;
+      const swayScale = 1 - this.adsBlend01 * 0.94;
       const idleSwayX = Math.sin(this.elapsed * 1.4) * 0.004 * swayScale;
       const idleSwayY = Math.cos(this.elapsed * 2.0) * 0.0035 * swayScale;
       this.camera.position.set(
@@ -2311,13 +2377,14 @@ export class FrontlineEngine {
           ).fpRootPosition
         : [0, isPistol ? -0.068 : -0.115, -0.35];
 
+      const equipFactor = 1 - this.adsBlend01 * 0.92;
       const targetFpX =
         THREE.MathUtils.lerp(hipX, adsPos[0], this.adsBlend01) -
         actionPose.reloadTilt01 * 0.055 +
         idleSwayX;
       const targetFpY =
         THREE.MathUtils.lerp(hipY + walkBob * 0.6, adsPos[1], this.adsBlend01) -
-        actionPose.equipOffset01 * 0.24 -
+        actionPose.equipOffset01 * 0.24 * equipFactor -
         actionPose.reloadTilt01 * 0.04 +
         idleSwayY;
       const targetFpZ =
@@ -2325,13 +2392,14 @@ export class FrontlineEngine {
         this.recoilKick * (0.065 * (1 - this.adsBlend01 * 0.45)) +
         actionPose.reloadTilt01 * 0.04;
 
-      this.fpRoot.position.x = THREE.MathUtils.damp(this.fpRoot.position.x, targetFpX, 16, dt);
-      this.fpRoot.position.y = THREE.MathUtils.damp(this.fpRoot.position.y, targetFpY, 16, dt);
-      this.fpRoot.position.z = THREE.MathUtils.damp(this.fpRoot.position.z, targetFpZ, 18, dt);
+      const fpDamp = this.adsBlend01 > 0.5 ? 28 : 18;
+      this.fpRoot.position.x = THREE.MathUtils.damp(this.fpRoot.position.x, targetFpX, fpDamp, dt);
+      this.fpRoot.position.y = THREE.MathUtils.damp(this.fpRoot.position.y, targetFpY, fpDamp, dt);
+      this.fpRoot.position.z = THREE.MathUtils.damp(this.fpRoot.position.z, targetFpZ, fpDamp, dt);
       this.fpRoot.rotation.x =
         this.recoilKick * (0.14 * (1 - this.adsBlend01 * 0.45)) +
         actionPose.reloadTilt01 * 0.22 -
-        actionPose.equipOffset01 * 0.55;
+        actionPose.equipOffset01 * 0.55 * equipFactor;
       this.fpRoot.rotation.z = actionPose.reloadTilt01 * 0.42;
 
       // Update articulated anchor-bound 1P gloved hands & forearms (per-weapon magAnchor + action points!)

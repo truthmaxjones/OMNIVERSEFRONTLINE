@@ -169,12 +169,45 @@ export function createHeroSkinTextureBundle(
   ctx.fillStyle = noseBloom;
   ctx.fillRect(0, 0, size, size);
 
-  // Eye socket & under-brow natural ambient occlusion + subtle glabella crease
+  // Eye socket & under-brow natural ambient occlusion + subtle glabella focus lines
   for (const cx of [0.43, 0.57]) {
-    const eyeAo = ctx.createRadialGradient(size * cx, size * 0.47, 2, size * cx, size * 0.47, size * 0.066);
-    eyeAo.addColorStop(0, 'rgba(54, 34, 26, 0.34)');
+    const eyeAo = ctx.createRadialGradient(size * cx, size * 0.47, 2, size * cx, size * 0.47, size * 0.068);
+    eyeAo.addColorStop(0, 'rgba(62, 36, 28, 0.30)');
+    eyeAo.addColorStop(0.55, 'rgba(130, 72, 58, 0.14)');
     eyeAo.addColorStop(1, 'rgba(54, 34, 26, 0)');
     ctx.fillStyle = eyeAo;
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  // Subtle glabella & horizontal forehead micro-expression lines (height + soft AO)
+  ctx.strokeStyle = 'rgba(84, 52, 40, 0.16)';
+  ctx.lineWidth = Math.max(1, size * 0.0028);
+  hctx.strokeStyle = 'rgba(72, 72, 72, 0.36)';
+  hctx.lineWidth = Math.max(1, size * 0.003);
+  for (const gx of [-0.011, 0.011]) {
+    ctx.beginPath();
+    ctx.moveTo(size * (0.5 + gx), size * 0.37);
+    ctx.lineTo(size * (0.5 + gx * 0.7), size * 0.425);
+    ctx.stroke();
+    hctx.beginPath();
+    hctx.moveTo(size * (0.5 + gx), size * 0.37);
+    hctx.lineTo(size * (0.5 + gx * 0.7), size * 0.425);
+    hctx.stroke();
+  }
+
+  // Subtle nostril cavity shadow & alar crease
+  for (const nxOff of [-0.018, 0.018]) {
+    const nostrilShadow = ctx.createRadialGradient(
+      size * (0.5 + nxOff),
+      size * 0.578,
+      1,
+      size * (0.5 + nxOff),
+      size * 0.578,
+      size * 0.016
+    );
+    nostrilShadow.addColorStop(0, 'rgba(42, 22, 18, 0.48)');
+    nostrilShadow.addColorStop(1, 'rgba(42, 22, 18, 0)');
+    ctx.fillStyle = nostrilShadow;
     ctx.fillRect(0, 0, size, size);
   }
 
@@ -190,44 +223,44 @@ export function createHeroSkinTextureBundle(
   }
 
   // Subtle lower-cheek & sideburn auburn stubble transition into beard line
-  const stubbleCount = Math.floor(size * 4.2);
+  const stubbleCount = Math.floor(size * 5.0);
   for (let i = 0; i < stubbleCount; i++) {
-    const sx = size * (0.28 + rand() * 0.44);
-    const sy = size * (0.56 + rand() * 0.34);
-    ctx.fillStyle = rand() > 0.4 ? 'rgba(92, 46, 24, 0.18)' : 'rgba(64, 32, 18, 0.14)';
+    const sx = size * (0.26 + rand() * 0.48);
+    const sy = size * (0.54 + rand() * 0.36);
+    ctx.fillStyle = rand() > 0.38 ? 'rgba(98, 48, 24, 0.22)' : 'rgba(66, 34, 18, 0.16)';
     ctx.fillRect(sx, sy, 1.4, 1.8);
   }
 
   // Organic skin mottling, subtle outdoor weathering freckles & fine micro-pores
-  const mottleCount = Math.floor(size * 1.8);
+  const mottleCount = Math.floor(size * 2.1);
   for (let i = 0; i < mottleCount; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const rad = 2 + rand() * 7;
     const warm = rand() > 0.46;
-    ctx.fillStyle = warm ? 'rgba(196, 118, 86, 0.038)' : 'rgba(116, 102, 90, 0.035)';
+    ctx.fillStyle = warm ? 'rgba(196, 118, 86, 0.042)' : 'rgba(116, 102, 90, 0.036)';
     ctx.beginPath();
     ctx.arc(x, y, rad, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  const poreCount = Math.floor(size * 16);
+  const poreCount = Math.floor(size * 18);
   for (let i = 0; i < poreCount; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const r = 0.7 + rand() * 1.3;
     const dark = rand() > 0.34;
-    hctx.fillStyle = dark ? 'rgba(88,88,88,0.48)' : 'rgba(166,166,166,0.32)';
+    hctx.fillStyle = dark ? 'rgba(84,84,84,0.52)' : 'rgba(168,168,168,0.34)';
     hctx.fillRect(x, y, r, r);
 
-    const rv = Math.round(154 + rand() * 48);
-    rctx.fillStyle = `rgba(${rv},${rv},${rv},0.32)`;
+    const rv = Math.round(162 + rand() * 44);
+    rctx.fillStyle = `rgba(${rv},${rv},${rv},0.34)`;
     rctx.fillRect(x, y, r * 1.6, r * 1.6);
   }
 
-  // Restrained T-zone sheen (realistic oil balance ~0.55 roughness, never plastic)
+  // Restrained T-zone natural oil balance (~0.58 roughness, avoids waxy/glossy look)
   const tZone = rctx.createRadialGradient(size * 0.5, size * 0.44, 4, size * 0.5, size * 0.44, size * 0.16);
-  tZone.addColorStop(0, 'rgba(138,138,138,0.52)');
+  tZone.addColorStop(0, 'rgba(148,148,148,0.44)');
   tZone.addColorStop(1, 'rgba(174,174,174,0)');
   rctx.fillStyle = tZone;
   rctx.fillRect(0, 0, size, size);
@@ -249,14 +282,38 @@ export function createHeroSkinTextureBundle(
     hctx.stroke();
   }
 
+  // Seamless horizontal wrap crossfade across u=0/u=1 seam (eliminates vertical line on back of skull)
+  const seamWidth = Math.max(8, Math.round(size * 0.04));
+  for (const canvas of [albedoCanvas, heightCanvas, roughCanvas]) {
+    const c = canvas.getContext('2d')!;
+    const img = c.getImageData(0, 0, size, size);
+    const d = img.data;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < seamWidth; x++) {
+        const w = 0.5 * (1 - x / seamWidth); // 0.5 at edge -> 0 at seamWidth
+        const iL = (y * size + x) * 4;
+        const iR = (y * size + (size - 1 - x)) * 4;
+        for (let ch = 0; ch < 3; ch++) {
+          const vL = d[iL + ch];
+          const vR = d[iR + ch];
+          d[iL + ch] = Math.round(vL * (1 - w) + vR * w);
+          d[iR + ch] = Math.round(vR * (1 - w) + vL * w);
+        }
+      }
+    }
+    c.putImageData(img, 0, 0);
+  }
+
   const albedoMap = new THREE.CanvasTexture(albedoCanvas);
   albedoMap.colorSpace = THREE.SRGBColorSpace;
+  albedoMap.wrapS = THREE.RepeatWrapping;
   albedoMap.anisotropy = anisotropy;
 
   const normalMap = heightCanvasToNormalTexture(heightCanvas, 1.5, 1, 1, anisotropy);
 
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
   roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.wrapS = THREE.RepeatWrapping;
   roughnessMap.anisotropy = anisotropy;
 
   return { albedoMap, normalMap, roughnessMap };

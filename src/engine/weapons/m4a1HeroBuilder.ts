@@ -1370,7 +1370,10 @@ export function buildHeroM4A1(
     );
     rearLens.rotation.y = Math.PI;
     rearLens.position.set(0, railMountY + 0.036, opticZ - 0.044);
-    const dot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.0022, 8, 8)), redDotMat);
+    const subtleEmitterMat = trackMat(
+      new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity: 0.22 })
+    );
+    const dot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.0014, 8, 8)), subtleEmitterMat);
     dot.position.set(0, railMountY + 0.036, opticZ);
 
     opticGroup.add(mount, bodyTube, battPod, topTurret, frontLens, rearLens, dot);
@@ -1394,7 +1397,10 @@ export function buildHeroM4A1(
     }
     const pane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.032, 0.026)), opticGlassMat);
     pane.position.set(0, railMountY + 0.035, opticZ + 0.004);
-    const reticleRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.0055, 0.0009, 6, 16)), redDotMat);
+    const holoInnerMat = trackMat(
+      new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity: 0.16 })
+    );
+    const reticleRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.0042, 0.0006, 6, 16)), holoInnerMat);
     reticleRing.position.set(0, railMountY + 0.035, opticZ - 0.006);
     opticGroup.add(base, batteryBox, hoodTop, pane, reticleRing);
   } else {

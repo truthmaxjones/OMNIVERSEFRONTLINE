@@ -54,8 +54,8 @@ export function buildActiveSightMeta(
       return {
         opticId: resolvedId,
         sightType,
-        eyeReliefM: category === 'handgun' ? 0.34 : 0.24,
-        adsFov: 50,
+        eyeReliefM: category === 'handgun' ? 0.30 : 0.21,
+        adsFov: 52,
         magnification: 1.15,
         reticleStyle: 'dot',
       };
@@ -63,8 +63,8 @@ export function buildActiveSightMeta(
       return {
         opticId: resolvedId,
         sightType,
-        eyeReliefM: 0.23,
-        adsFov: 46,
+        eyeReliefM: 0.20,
+        adsFov: 48,
         magnification: 1.25,
         reticleStyle: 'dot',
       };
@@ -72,8 +72,8 @@ export function buildActiveSightMeta(
       return {
         opticId: resolvedId,
         sightType,
-        eyeReliefM: 0.22,
-        adsFov: 46,
+        eyeReliefM: 0.195,
+        adsFov: 48,
         magnification: 1.25,
         reticleStyle: 'holo_ring',
       };
@@ -81,8 +81,8 @@ export function buildActiveSightMeta(
       return {
         opticId: resolvedId,
         sightType,
-        eyeReliefM: 0.165,
-        adsFov: 24,
+        eyeReliefM: 0.145,
+        adsFov: 26,
         magnification: 4,
         reticleStyle: 'chevron_4x',
       };
@@ -90,8 +90,8 @@ export function buildActiveSightMeta(
       return {
         opticId: resolvedId,
         sightType,
-        eyeReliefM: 0.21,
-        adsFov: 18,
+        eyeReliefM: 0.165,
+        adsFov: 19,
         magnification: 6,
         reticleStyle: 'mil_crosshair',
       };
@@ -99,7 +99,7 @@ export function buildActiveSightMeta(
       return {
         opticId: resolvedId,
         sightType,
-        eyeReliefM: 0.255,
+        eyeReliefM: 0.185,
         adsFov: 12,
         magnification: 12,
         reticleStyle: 'mil_crosshair',
@@ -109,7 +109,7 @@ export function buildActiveSightMeta(
       return {
         opticId: resolvedId,
         sightType: 'irons',
-        eyeReliefM: category === 'handgun' ? 0.36 : 0.25,
+        eyeReliefM: category === 'handgun' ? 0.34 : 0.23,
         adsFov: category === 'handgun' ? 54 : 50,
         magnification: 1,
         reticleStyle: 'irons_post',

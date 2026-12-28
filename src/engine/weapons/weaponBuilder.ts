@@ -4,6 +4,7 @@ import { ActiveSightMeta, AttachmentSlot, WeaponConfiguration } from '../../type
 import { TextureQualityTier } from '../materials/heroTextures';
 import { buildHeroM4A1 } from './m4a1HeroBuilder';
 import { buildHeroExteriorWeapon } from './heroWeaponBuilders';
+import type { MagazinePresentationSpec } from './magazinePresentation';
 
 export interface BuiltWeaponRig {
   root: THREE.Group;
@@ -18,6 +19,8 @@ export interface BuiltWeaponRig {
   sightMeta: ActiveSightMeta;
   /** Documented magazine/ammunition seating anchor in weapon local space */
   magAnchor: THREE.Object3D;
+  /** Per-weapon magazine geometry & grip-axis extraction metadata */
+  magSpec?: MagazinePresentationSpec;
   parts: Partial<
     Record<
       AttachmentSlot | 'receiver',

@@ -18,6 +18,10 @@ import {
   CurvedMagazineParams,
 } from './curvedMagazineProfile';
 import { getWeaponExteriorSpec } from './weaponSpecs';
+import {
+  computeMagazineDropOffsetLocal,
+  getMagazinePresentationSpec,
+} from './magazinePresentation';
 import type { BuiltWeaponRig } from './weaponBuilder';
 
 /**
@@ -317,18 +321,34 @@ export function buildHeroExteriorWeapon(
     topRailY = 0.045;
     boltTravelM = 0.042;
 
-    // 1. Contoured Pistol Frame (dustcover rail, undercut trigger guard, beaver-tail tang, stippled grip)
+    // 1. Per-weapon Contoured Pistol Frame (matching each handgun's exact grip rake angle & magwell opening)
+    const hgMagSpec = getMagazinePresentationSpec(def.id, def.category);
+    const gripRake = hgMagSpec.gripRakeRad;
+    const sinR = Math.sin(gripRake);
+    const cosR = Math.cos(gripRake);
+    const tanR = Math.tan(gripRake);
+    const gripTopY = -0.012;
+    const gripSpanY = gripTopY - hgMagSpec.magwellBottomY;
+    const zTopFront = -0.020;
+    const zBotFront = zTopFront - gripSpanY * tanR;
+    const heelDepth = hgMagSpec.magDepthM + 0.014;
+    const zBotBack = zBotFront - heelDepth;
+    const yBotBack = hgMagSpec.magwellBottomY + heelDepth * sinR * 0.45;
+    const zTopBack = zBotBack + gripSpanY * tanR * 0.88;
+    const zHeelCenter = (zBotFront + zBotBack) * 0.5;
+    const yHeelCenter = (hgMagSpec.magwellBottomY + yBotBack) * 0.5;
+
     const frameShape = new THREE.Shape();
     frameShape.moveTo(slideRearZ + 0.006, 0.017);
     frameShape.lineTo(slideFrontZ - 0.008, 0.017);
     frameShape.lineTo(slideFrontZ - 0.010, -0.004);
     frameShape.lineTo(0.038, -0.004);
     frameShape.lineTo(0.034, -0.032);
-    frameShape.lineTo(-0.016, -0.032);
-    frameShape.lineTo(-0.022, -0.012);
-    frameShape.lineTo(-0.046, -0.108);
-    frameShape.lineTo(-0.095, -0.100);
-    frameShape.quadraticCurveTo(-0.076, -0.048, -0.070, 0.004);
+    frameShape.lineTo(-0.014, -0.032);
+    frameShape.lineTo(zTopFront, gripTopY);
+    frameShape.lineTo(zBotFront, hgMagSpec.magwellBottomY);
+    frameShape.lineTo(zBotBack, yBotBack);
+    frameShape.quadraticCurveTo((zBotBack + zTopBack) * 0.5 - 0.004, -0.048, zTopBack, 0.004);
     frameShape.quadraticCurveTo(slideRearZ - 0.014, 0.014, slideRearZ + 0.006, 0.017);
     frameShape.closePath();
 
@@ -347,18 +367,36 @@ export function buildHeroExteriorWeapon(
     );
     receiverGroup.add(frameMesh);
 
-    // Contoured grip panels with chamfered bevels
+    // Visible recessed magwell heel opening collar aligned strictly to the pistol's grip rake
+    const magwellRim = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(slideW * 0.96, 0.0055, heelDepth + 0.003)),
+      frameMat
+    );
+    magwellRim.name = `${def.id}_magwell_collar`;
+    magwellRim.position.set(0, yHeelCenter + 0.002, zHeelCenter);
+    magwellRim.rotation.x = gripRake;
+    const magwellCavity = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(hgMagSpec.magWidthM + 0.002, 0.004, hgMagSpec.magDepthM + 0.002)),
+      darkRecessMat
+    );
+    magwellCavity.position.set(0, yHeelCenter - 0.001, zHeelCenter);
+    magwellCavity.rotation.x = gripRake;
+    receiverGroup.add(magwellRim, magwellCavity);
+
+    // Contoured grip panels aligned strictly to each pistol's grip rake angle
     const panelShape = new THREE.Shape();
-    panelShape.moveTo(-0.018, -0.034);
-    panelShape.lineTo(0.018, -0.034);
-    panelShape.lineTo(0.015, 0.032);
-    panelShape.lineTo(-0.016, 0.034);
+    panelShape.moveTo(-0.017, -gripSpanY * 0.36);
+    panelShape.lineTo(0.017, -gripSpanY * 0.36);
+    panelShape.lineTo(0.015, gripSpanY * 0.34);
+    panelShape.lineTo(-0.015, gripSpanY * 0.36);
     panelShape.closePath();
     const panelGeo = trackGeo(extrudeSideProfile(panelShape, 0.0045, 0.001, 0.0008, 1));
+    const midGripY = yHeelCenter + cosR * (gripSpanY * 0.50);
+    const midGripZ = zHeelCenter + sinR * (gripSpanY * 0.50);
     for (const side of [-1, 1]) {
       const panel = new THREE.Mesh(panelGeo, gripAtt?.visualStyle === 'rubber' ? rubberMat : polymerMat);
-      panel.position.set(side * (slideW * 0.47), -0.056, -0.055);
-      panel.rotation.x = 0.25;
+      panel.position.set(side * (slideW * 0.47), midGripY, midGripZ);
+      panel.rotation.x = gripRake;
       gripGroup.add(panel);
     }
 
@@ -475,27 +513,69 @@ export function buildHeroExteriorWeapon(
     boreHole.position.set(0, boreY, barrelEndZ + 0.0007);
     barrelGroup.add(boreHole);
 
-    // 4. Sculpted Pistol Magazine seated flush at documented spec.magAnchor + flared floorplate
+    // 4. Per-weapon Sculpted Pistol Magazine seated strictly collinear inside the grip magwell opening
     const isExtMag = magAtt?.visualStyle === 'extended';
-    const magLen = isExtMag ? 0.148 : 0.104;
-    const magBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(slideW * 0.66, magLen, 0.031)), steelMat);
-    magBody.position.set(
-      spec.magAnchor[0],
-      spec.magAnchor[1] - (isExtMag ? 0.022 : 0),
-      spec.magAnchor[2] - (isExtMag ? 0.006 : 0)
+    const magLen = isExtMag ? hgMagSpec.magLengthExtM : hgMagSpec.magLengthStdM;
+    const extProtrudeM = isExtMag ? hgMagSpec.magLengthExtM - hgMagSpec.magLengthStdM : 0;
+    // Anchor magazine assembly at the exact visible magwell heel opening along the grip rake axis
+    const magPivot = new THREE.Group();
+    magPivot.name = `${hgMagSpec.assetId}_assembly`;
+    magPivot.position.set(0, yHeelCenter, zHeelCenter);
+    magPivot.rotation.x = gripRake;
+
+    const magBodyMat = def.id === 'glock_19' ? polymerMat : steelMat;
+    const magBody = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(hgMagSpec.magWidthM, magLen, hgMagSpec.magDepthM)),
+      magBodyMat
     );
-    magBody.rotation.x = 0.25;
-    const basepad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(slideW * 0.88, 0.014, 0.045)), polymerMat);
-    basepad.position.set(
-      spec.magAnchor[0],
-      spec.magAnchor[1] - 0.050 - (isExtMag ? 0.042 : 0),
-      spec.magAnchor[2] - 0.014 - (isExtMag ? 0.011 : 0)
+    magBody.name = `${hgMagSpec.assetId}_body`;
+    // Upper section seats cleanly inside grip (+Y local), extended section protrudes cleanly below (-Y local)
+    magBody.position.set(0, magLen * 0.5 - extProtrudeM - 0.004, 0);
+
+    // Tapered feed-lip collar at top of magazine (clearly visible when extracted during reload)
+    const feedCollar = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(hgMagSpec.magWidthM * 0.78, 0.012, hgMagSpec.magDepthM * 0.86)),
+      brightSteelMat
     );
-    basepad.rotation.x = 0.25;
-    const floorLip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(slideW * 0.92, 0.004, 0.048)), rubberMat);
-    floorLip.position.set(basepad.position.x, basepad.position.y - 0.007, basepad.position.z - 0.002);
-    floorLip.rotation.x = 0.25;
-    magGroup.add(magBody, basepad, floorLip);
+    feedCollar.position.set(0, magLen - extProtrudeM + 0.001, 0.001);
+
+    // Subtle witness-hole groove along rear/side spine
+    const witnessStrip = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(hgMagSpec.magWidthM + 0.0012, magLen * 0.52, 0.0045)),
+      darkRecessMat
+    );
+    witnessStrip.position.set(0, magLen * 0.45 - extProtrudeM, -hgMagSpec.magDepthM * 0.22);
+
+    // Per-weapon contoured basepad seated flush against grip magwell heel (or extended base)
+    const basepadY = -extProtrudeM - hgMagSpec.basepadHeightM * 0.5 - 0.0015;
+    const basepadMat = isM17 ? smoothPolymerMat : isM9 ? steelMat : polymerMat;
+    const basepad = new THREE.Mesh(
+      trackGeo(
+        new THREE.BoxGeometry(
+          hgMagSpec.magWidthM * hgMagSpec.basepadWidthScale,
+          hgMagSpec.basepadHeightM,
+          hgMagSpec.basepadDepthM
+        )
+      ),
+      basepadMat
+    );
+    basepad.name = `${hgMagSpec.assetId}_basepad`;
+    basepad.position.set(0, basepadY, 0.002);
+
+    const floorLip = new THREE.Mesh(
+      trackGeo(
+        new THREE.BoxGeometry(
+          hgMagSpec.magWidthM * (hgMagSpec.basepadWidthScale + 0.06),
+          0.0038,
+          hgMagSpec.basepadDepthM + 0.003
+        )
+      ),
+      rubberMat
+    );
+    floorLip.position.set(0, basepadY - hgMagSpec.basepadHeightM * 0.5 - 0.0015, 0.0025);
+
+    magPivot.add(magBody, feedCollar, witnessStrip, basepad, floorLip);
+    magGroup.add(magPivot);
 
     // 5. Pistol Optics (FIXED: checks resolvedOpticKind === 'micro_red_dot'!)
     if (resolvedOpticKind === 'micro_red_dot') {
@@ -506,7 +586,10 @@ export function buildHeroExteriorWeapon(
       mrHood.position.set(0, topRailY + 0.013, optZ + 0.004);
       const mrGlass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.022, 0.016)), opticGlassMat);
       mrGlass.position.set(0, topRailY + 0.015, optZ + 0.004);
-      const mrDot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.0014, 8, 8)), redDotMat);
+      const mrDotMat = trackMat(
+        new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity: 0.26 })
+      );
+      const mrDot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.001, 8, 8)), mrDotMat);
       mrDot.position.set(0, topRailY + 0.015, optZ + 0.002);
       opticGroup.add(mrBase, mrHood, mrGlass, mrDot);
       sightAnchor.position.set(0, topRailY + 0.015, optZ + 0.002);
@@ -1276,6 +1359,108 @@ export function buildHeroExteriorWeapon(
       const windKey = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.036, 0.010, 0.014)), brightSteelMat);
       windKey.position.set(0, my - 0.112, mz + 0.032);
       magGroup.add(feedNeck, drumCyl, drumRim, windKey);
+    } else if (def.id === 'hk_mp7a2') {
+      // Dedicated HK MP7A2 4.6x30mm Elongated Slim Through-Grip PDW Magazine Exterior Model
+      // (Never reuses generic M4/STANAG/rifle magazine silhouette!)
+      const mp7Spec = getMagazinePresentationSpec('hk_mp7a2', 'smg');
+      const rake = mp7Spec.gripRakeRad;
+      const tanR = Math.tan(rake);
+      const gripTopY = -0.004;
+      const gripSpanY = gripTopY - mp7Spec.magwellBottomY;
+      const zTopFront = -0.004;
+      const zBotFront = zTopFront - gripSpanY * tanR;
+      const heelDepth = mp7Spec.magDepthM + 0.013;
+      const zBotBack = zBotFront - heelDepth;
+      const zHeelCenter = (zBotFront + zBotBack) * 0.5;
+      const yHeelCenter = mp7Spec.magwellBottomY;
+
+      const mp7Len = isExtMag ? mp7Spec.magLengthExtM : mp7Spec.magLengthStdM;
+      const upperInsideGripM = 0.098;
+      const lowerProtrudeM = mp7Len - upperInsideGripM;
+
+      const mp7MagPivot = new THREE.Group();
+      mp7MagPivot.name = 'mp7a2_pdw_mag_assembly';
+      mp7MagPivot.position.set(0, yHeelCenter, zHeelCenter);
+      mp7MagPivot.rotation.x = rake;
+
+      // Slim elongated curved-front PDW magazine body profile (2D side contour extruded cleanly)
+      const halfD = mp7Spec.magDepthM * 0.5;
+      const mp7Shape = new THREE.Shape();
+      // Subtle authentic MP7 slim forward taper toward bottom floorplate
+      mp7Shape.moveTo(halfD, upperInsideGripM);
+      mp7Shape.lineTo(halfD + 0.0035, -lowerProtrudeM);
+      mp7Shape.lineTo(-halfD + 0.0015, -lowerProtrudeM + 0.002);
+      mp7Shape.lineTo(-halfD, upperInsideGripM);
+      mp7Shape.closePath();
+
+      const mp7Body = new THREE.Mesh(
+        trackGeo(extrudeSideProfile(mp7Shape, mp7Spec.magWidthM, 0.0015, 0.0013, 2)),
+        smoothPolymerMat
+      );
+      mp7Body.name = 'mp7a2_magazine_body';
+      mp7MagPivot.add(mp7Body);
+
+      // Tapered steel feed-lip collar at upper feed end (visible cleanly during reload extraction)
+      const feedCollar = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(mp7Spec.magWidthM * 0.78, 0.016, mp7Spec.magDepthM * 0.84)),
+        steelMat
+      );
+      feedCollar.name = 'mp7a2_feed_collar';
+      feedCollar.position.set(0, upperInsideGripM + 0.006, 0.0005);
+      mp7MagPivot.add(feedCollar);
+
+      // Translucent smoke polymer side witness windows with subtle brass round-count indicator strip
+      const brassIndicatorMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0xb9944d, roughness: 0.36, metalness: 0.72 })
+      );
+      for (const side of [-1, 1]) {
+        const windowSlot = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.0014, lowerProtrudeM * 0.62, 0.0085)),
+          darkRecessMat
+        );
+        windowSlot.name = `mp7a2_witness_window_${side > 0 ? 'L' : 'R'}`;
+        windowSlot.position.set(side * (mp7Spec.magWidthM * 0.5 + 0.0004), -lowerProtrudeM * 0.46, 0.0015);
+        const brassHint = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.0009, lowerProtrudeM * 0.48, 0.0046)),
+          brassIndicatorMat
+        );
+        brassHint.position.set(side * (mp7Spec.magWidthM * 0.5 + 0.0008), -lowerProtrudeM * 0.48, 0.0015);
+        // Subtle molded side vertical seam rib (manufactured polymer mold line)
+        const sideSeam = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.0014, lowerProtrudeM * 0.82, 0.0032)),
+          smoothPolymerMat
+        );
+        sideSeam.position.set(side * (mp7Spec.magWidthM * 0.5 + 0.0003), -lowerProtrudeM * 0.46, -0.0085);
+        mp7MagPivot.add(windowSlot, brassHint, sideSeam);
+      }
+
+      // Iconic HK MP7A2 stepped ergonomic polymer floorplate with side thumb ledges
+      const floorBase = new THREE.Mesh(
+        trackGeo(
+          new THREE.BoxGeometry(
+            mp7Spec.magWidthM * mp7Spec.basepadWidthScale,
+            mp7Spec.basepadHeightM,
+            mp7Spec.basepadDepthM
+          )
+        ),
+        rubberMat
+      );
+      floorBase.name = 'mp7a2_floorplate';
+      floorBase.position.set(0, -lowerProtrudeM - mp7Spec.basepadHeightM * 0.45, 0.0035);
+      const floorToe = new THREE.Mesh(
+        trackGeo(
+          new THREE.BoxGeometry(
+            mp7Spec.magWidthM * (mp7Spec.basepadWidthScale + 0.08),
+            0.0045,
+            mp7Spec.basepadDepthM + 0.005
+          )
+        ),
+        polymerMat
+      );
+      floorToe.position.set(0, -lowerProtrudeM - mp7Spec.basepadHeightM * 0.92, 0.0045);
+      mp7MagPivot.add(floorBase, floorToe);
+
+      magGroup.add(mp7MagPivot);
     } else if (magStyle !== 'tube') {
       const isRpk45 = magStyle === 'rpk_45_curved';
       const magH =
@@ -1354,9 +1539,39 @@ export function buildHeroExteriorWeapon(
     }
 
     // -----------------------------------------------------------------------
-    // 5. CONTOURED PISTOL GRIP (for all non-sporter long arms)
+    // 5. CONTOURED PISTOL GRIP (dedicated through-magwell grip for HK MP7A2; standard for other long arms)
     // -----------------------------------------------------------------------
-    if (def.id !== 'mossberg_500' && def.id !== 'm40a5') {
+    if (def.id === 'hk_mp7a2') {
+      const mp7Spec = getMagazinePresentationSpec('hk_mp7a2', 'smg');
+      const tanR = Math.tan(mp7Spec.gripRakeRad);
+      const gyTop = -0.004;
+      const gripSpanY = gyTop - mp7Spec.magwellBottomY;
+      const zTopFront = -0.004;
+      const zBotFront = zTopFront - gripSpanY * tanR;
+      const heelDepth = mp7Spec.magDepthM + 0.013;
+      const zBotBack = zBotFront - heelDepth;
+      const zTopBack = zTopFront - heelDepth - 0.004;
+
+      const mp7GripSh = new THREE.Shape();
+      mp7GripSh.moveTo(zTopFront, gyTop);
+      mp7GripSh.lineTo(zBotFront, mp7Spec.magwellBottomY);
+      mp7GripSh.lineTo(zBotBack, mp7Spec.magwellBottomY + 0.004);
+      mp7GripSh.quadraticCurveTo((zBotBack + zTopBack) * 0.5 - 0.004, gyTop - gripSpanY * 0.45, zTopBack, gyTop + 0.004);
+      mp7GripSh.closePath();
+
+      const mp7GripMesh = new THREE.Mesh(
+        trackGeo(extrudeSideProfile(mp7GripSh, 0.032, 0.0032, 0.0028, 2)),
+        gripAtt?.visualStyle === 'rubber' ? rubberMat : polymerMat
+      );
+      mp7GripMesh.name = 'mp7a2_pistol_grip';
+      const heelCollar = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.034, 0.006, heelDepth + 0.004)),
+        smoothPolymerMat
+      );
+      heelCollar.position.set(0, mp7Spec.magwellBottomY + 0.002, (zBotFront + zBotBack) * 0.5);
+      heelCollar.rotation.x = mp7Spec.gripRakeRad;
+      gripGroup.add(mp7GripMesh, heelCollar);
+    } else if (def.id !== 'mossberg_500' && def.id !== 'm40a5') {
       const gx = spec.gripAnchor[2];
       const gyTop = def.id === 'm240b' ? -0.016 : -0.006;
       const gSh = new THREE.Shape();
@@ -1716,6 +1931,8 @@ export function buildHeroExteriorWeapon(
     }
   });
 
+  const resolvedMagSpec = getMagazinePresentationSpec(def.id, def.category);
+
   return {
     root,
     muzzleTip,
@@ -1724,6 +1941,7 @@ export function buildHeroExteriorWeapon(
     sightAnchor,
     sightMeta,
     magAnchor,
+    magSpec: resolvedMagSpec,
     parts,
     setExplode(amount: number) {
       const clamped = Math.max(0, Math.min(1, amount));
@@ -1745,9 +1963,12 @@ export function buildHeroExteriorWeapon(
     },
     setMagDrop(amount: number) {
       if (parts.magazine && def.silhouette.magStyle !== 'tube') {
-        const dropScale = def.silhouette.magStyle === 'm240_belt_box' ? 0.16 : 0.14;
-        parts.magazine.group.position.y =
-          parts.magazine.basePos.y - Math.max(0, Math.min(1, amount)) * dropScale;
+        const [ox, oy, oz] = computeMagazineDropOffsetLocal(resolvedMagSpec, amount);
+        parts.magazine.group.position.set(
+          parts.magazine.basePos.x + ox,
+          parts.magazine.basePos.y + oy,
+          parts.magazine.basePos.z + oz
+        );
       }
     },
     setFeedCoverOpen(amount: number) {

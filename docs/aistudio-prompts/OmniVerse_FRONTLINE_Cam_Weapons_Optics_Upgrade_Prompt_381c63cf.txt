@@ -1,0 +1,289 @@
+OMNIVERSE: FRONTLINE
+CAM JONES CHARACTER REALISM + WEAPON PRESENTATION + OPTICS UPGRADE
+Google AI Studio Implementation Prompt
+Baseline: GitHub main commit 002b479 (December 28, 2026)
+
+MISSION
+
+Implement a coordinated quality milestone focused on:
+1. A major visual realism and likeness improvement for Cam Jones.
+2. Correct, convincing handgun magazine removal/insertion presentation.
+3. A visually accurate MP7 magazine model that does not reuse a generic assault-rifle magazine silhouette.
+4. A substantially improved first-person scope/optic viewing experience with larger usable scope field of view and crisp, high-quality reticles.
+5. Character Studio camera/presentation fixes and repository hygiene.
+
+This is an implementation task, not a redesign of the whole game. Preserve the existing project architecture, working systems, and all verified improvements from commit 002b479. Do not replace working systems unnecessarily.
+
+PROJECT AND SOURCE CONTROL SAFETY
+
+- Work from the current GitHub main branch and verify the exact HEAD commit before editing. Expected baseline: 002b479dfe003213e7388d1036b33d9d2fb38887. If main has advanced, use the newer main and report it.
+- Inspect the repository and current working tree before making changes.
+- Back up or safely preserve all valid uncommitted AI Studio workspace changes before syncing or resetting anything.
+- Never force-push, overwrite user work, or silently discard changes.
+- Keep changes scoped, organized, and reversible.
+- Do not introduce paid services, paid APIs, purchased assets, or paid dependencies. Prefer in-house Google AI Studio asset generation and existing project tools.
+- Do not claim a feature, test, build, screenshot, or device check succeeded unless it was actually run and verified.
+- Do not stop after writing a plan. Implement the changes, test them, and report exactly what was completed.
+
+PHASE 0 — BASELINE AUDIT
+
+Before implementation:
+- Inspect the current character construction, head geometry, facial materials, beard system, glasses, eye/eyelid animation, character workshop camera controls, weapon builders, magazine geometry, reload animation/state system, first-person weapon rig, sight/optic anchors, ADS camera logic, optic rendering, settings, and existing tests.
+- Trace actual parent/child transforms and animation state ownership before changing magazine or hand presentation.
+- Identify the source of the handgun magazine clipping for each affected handgun. Do not assume all handguns share the same magazine dimensions or grip coordinate system.
+- Inspect the MP7A2 weapon definition and builder to identify why its magazine resembles a generic rifle magazine.
+- Inspect the current scope camera/optic rendering path and determine why the usable field of view is too small and reticles lack quality.
+- Record the baseline tests and current build status.
+
+PHASE 1 — CAM JONES: MAJOR LIKENESS AND CHARACTER REALISM UPGRADE
+
+Cam Jones is the primary player character and must remain recognizable as the established character. Use the user's previously supplied Cam reference photos as the likeness reference where available in the project/workspace. Do not invent a new identity or replace Cam with a generic soldier.
+
+A. Head and facial structure
+- Improve the head silhouette from front, side, and three-quarter views.
+- Correct the overly tall/egg-shaped crown while preserving a natural adult male skull shape.
+- Improve forehead curvature, temples, brow ridge, cheekbones, jaw width, chin shape, and facial proportions.
+- Improve ear size, shape, position, and orientation so they look anatomically integrated rather than thin tabs.
+- Ensure eyebrows remain visible and naturally shaped above the glasses.
+- Avoid exaggerated caricature, overly sharp edges, sphere-like facial parts, or visibly disconnected geometry.
+- Use smooth, coherent transitions between skull, face, jaw, ears, and neck.
+
+B. Eyes and eyelids
+- Correct the sleepy/heavy resting eyelid appearance.
+- Tune the default focused expression so the eyes are naturally open and alert without looking surprised.
+- Improve upper/lower eyelid shape and contact around the eyeballs.
+- Preserve natural blinking and gaze behavior.
+- Improve iris detail, pupil definition, corneal highlights, eye wetness, and realistic sclera shading.
+- Make sure glasses do not obscure the eyes or turn the lenses into opaque grey plates.
+- Verify the eyes from front, side, three-quarter, close-up, and normal gameplay camera distances.
+
+C. Beard and mustache
+- Replace the hanging-strip/curtain appearance with a naturally contoured beard that follows the cheeks, jawline, chin, and mustache.
+- Increase believable cheek coverage while retaining natural skin transitions and a defined beard boundary.
+- Use multiple overlapping, directionally arranged layers or an improved optimized hair-card approach that follows the facial surface.
+- Improve density and strand variation without creating a solid plastic shell or a spiky/fuzzy silhouette.
+- Use a natural copper/auburn reddish-brown palette with lighter and darker strand variation. Keep the mustache visually connected to the beard and naturally shaped.
+- Remove the pointed/conical chin appearance. Shape the beard around the jaw and chin rather than extending it as a narrow hanging point.
+- Ensure beard geometry does not collide with, cover, or intersect the glasses frames.
+- Check facial animation and head turns for beard clipping, floating cards, and unnatural deformation.
+
+D. Glasses
+- Preserve Cam's black rectangular glasses identity.
+- Make lenses optically clear with very subtle tint and reflections.
+- Slim down excessively heavy frame geometry while retaining a recognizable frame.
+- Ensure the eyes, brows, and eyelids remain clearly visible through the lenses.
+- Check frame fit at the bridge, temples, ears, and cheeks.
+
+E. Skin and materials
+- Improve skin shading with subtle roughness variation, pores/microdetail, natural color variation, and realistic highlights.
+- Avoid waxy, overly glossy, flat, or excessively smooth skin.
+- Improve lips, nostrils, eyelid margins, and ear materials.
+- Keep material and texture quality scalable for Android hardware.
+
+F. Head asset decision
+- Evaluate whether the current procedural head can achieve the target likeness.
+- If a sculpted GLB head is the better solution, establish a clean, documented GLB import path with correct scale, orientation, materials, UVs, skeleton compatibility, and fallback behavior.
+- Do not introduce a placeholder or generic downloaded head.
+- Do not break Cam's existing body, rig, outfit, glasses toggle, or character state.
+- If no suitable authored head asset can be produced within this task, improve the procedural head now and document the exact remaining requirements for a future sculpted asset.
+
+G. Character validation
+- Inspect front, side, three-quarter, and close-up views under neutral and studio lighting.
+- Verify expression changes, blinking, gaze, head movement, and beard/glasses interaction.
+- Confirm Cam still works in all existing game modes and Character Studio.
+- Preserve the established Cam appearance and character selection/state behavior.
+
+PHASE 2 — HANDGUN MAGAZINE PRESENTATION AND CLIPPING FIXES
+
+The current issue: on some handguns, the magazine visually passes through the magazine well/grip instead of appearing to clear the grip naturally during the reload presentation.
+
+Scope is visual asset quality and animation presentation only. Do not add real-world weapon construction instructions or operational firearm engineering.
+
+Requirements:
+- Audit every handgun in the current weapon catalog, not just the first visibly affected model.
+- Identify each weapon's own magazine geometry, grip/magwell visual opening, magazine attachment point, hand interaction point, and reload animation state.
+- Use per-weapon visual attachment metadata rather than a single hardcoded magazine offset shared across all handguns.
+- Correct magazine seating so the magazine appears properly aligned with the visible grip opening when in its seated state.
+- During the existing game reload animation, the magazine must visibly separate from the grip before moving away; it must not travel through the grip or remain intersecting the magwell.
+- During the return/insertion portion, keep the magazine aligned with the visible opening and avoid sideways snapping, sudden teleportation, or penetration through surrounding geometry.
+- Keep the magazine, supporting hand, weapon, and character animation synchronized.
+- Use smooth interpolation and stable local/world coordinate conversions. Account for parent transforms and character pose changes.
+- Keep first-person and third-person presentation consistent with their respective camera and hand rigs.
+- Ensure the visual reload sequence does not corrupt ammo state, weapon selection, campaign state, or workshop state.
+- Avoid changing the project's fictional gameplay mechanics or adding real-world tactical instructions.
+- Include per-weapon validation for all handgun models, with special attention to any currently affected handguns.
+- Check both left/right handedness assumptions and all supported character poses where relevant.
+- No magazine should float, clip through the grip, become detached permanently, or return to an incorrect position after the animation.
+
+PHASE 3 — MP7A2 MAGAZINE MODEL CORRECTION
+
+The MP7A2 currently has a generic assault-rifle-style magazine appearance that looks incorrect and fake.
+
+Requirements:
+- Build a dedicated MP7A2 magazine exterior model with the distinctive slim, elongated, curved visual silhouette associated with the MP7 platform.
+- Do not reuse the generic M4/STANAG or other assault-rifle magazine mesh.
+- Match the MP7A2 receiver and grip proportions using reliable visual reference material already available or researched by Gemini.
+- Focus on exterior shape, visible seams, baseplate, feed-end silhouette, surface details, and material finish. This is a visual modeling task, not an internal engineering specification.
+- Make the magazine look like a coherent manufactured component, not a rectangular placeholder.
+- Ensure it seats visually into the MP7A2 grip without clipping or floating.
+- Make its visual removal/insertion presentation use MP7-specific attachment metadata rather than a generic rifle-magazine transform.
+- Preserve the existing weapon catalog ID, selection behavior, attachments, finish options, and save compatibility.
+- Add visual geometry checks and a Character Studio/Gunsmith close-up review.
+
+PHASE 4 — OPTICS AND SCOPE VIEWING EXPERIENCE
+
+The current first-person scope experience needs a larger usable viewing area and significantly better reticle quality.
+
+A. Larger usable scope field of view
+- Increase the usable visible scope picture so the user can see more of the scene through the optic.
+- Reduce unnecessarily thick or intrusive black masking/vignetting while retaining a convincing optic housing and viewing boundary.
+- Ensure the visible viewing window is not clipped, stretched, ovalized accidentally, or offset from the eye position.
+- Tune eye relief, camera alignment, optic aperture, and scope overlay as one coordinated system.
+- Avoid simply enlarging a 2D overlay while leaving the 3D optic and camera misaligned.
+- Maintain a stable, centered sight picture through aim transitions and camera movement.
+- Provide sensible per-optic viewing parameters because red dots, holographic sights, low-power optics, and magnified scopes have different presentation requirements.
+- Do not make magnified optics behave like unrealistic wide-angle cameras. Preserve the intended visual distinction between magnification levels.
+- Ensure scope view does not reveal geometry clipping, weapon internals, or an incorrectly positioned camera.
+
+B. High-quality reticles
+- Replace low-resolution, blurry, stretched, or generic reticle graphics with crisp, high-resolution reticle rendering.
+- Use appropriate vector or high-resolution texture rendering with anti-aliasing and stable line thickness.
+- Give optic types visually distinct reticle styles. Do not use one generic reticle for every optic.
+- Support subtle illuminated reticles where appropriate, with adjustable brightness and a believable glow that does not wash out the target image.
+- Keep reticle lines crisp at different device resolutions and graphics tiers.
+- Preserve accurate visual centering and prevent reticles from drifting when the camera moves or the user transitions into/out of ADS.
+- Ensure reticle artwork remains legible on Android screens in landscape orientation.
+- Avoid excessive bloom, overbright colors, pixel shimmer, aliasing, or a reticle that obscures too much of the view.
+- If reticle designs are generated procedurally, keep them authored as clean scalable graphics with documented parameters.
+- Do not copy protected branded reticle artwork exactly. Create original, high-quality reticle designs appropriate to each optic category.
+
+C. Optic alignment and transitions
+- Preserve the existing sight-anchor and ADS alignment system from commit 002b479 unless a demonstrated defect requires a targeted correction.
+- Do not replace a working sight-driven solver with fixed offsets.
+- Validate each optic using its own eye position, sight anchor, eye relief, and view parameters.
+- Ensure ADS transitions are smooth and do not cause weapon, reticle, or camera snapping.
+- Verify first-person hipfire, ADS, magnified scope view, and return-to-hip transitions.
+- Check both short and wide landscape aspect ratios.
+
+PHASE 5 — CHARACTER STUDIO PRESENTATION
+
+- Fix the face_closeup camera so no weapon, optic, hand, or equipment intrudes into Cam's face portrait.
+- Hide or safely reposition the active third-person weapon presentation while face_closeup is selected, without changing the saved gameplay weapon or loadout.
+- Ensure the camera centers Cam's face and uses appropriate framing at different landscape aspect ratios.
+- Keep the face close-up lighting flattering but realistic, with enough detail to inspect skin, eyes, glasses, and beard.
+- Preserve all existing Character Studio controls, including the full 17-weapon catalog, pose controls, playback controls, ADS Preview, and Fire Preview.
+- Verify leaving face_closeup restores the previous presentation state correctly.
+
+PHASE 6 — REPOSITORY HYGIENE
+
+- Move AI Studio prompt text files out of public/assets/aistudio/ into an appropriate non-public location such as docs/aistudio-prompts/.
+- Keep any image assets that are genuinely required by the application in public assets; do not blindly move all files.
+- Verify no prompt .txt files are copied into dist/ after the production build.
+- Update references and documentation if needed.
+- Do not delete prompt files. Preserve their contents and history through a normal move.
+- Ensure the application does not depend on prompt documents being served publicly.
+
+PHASE 7 — ANDROID PERFORMANCE AND QUALITY
+
+- Preserve adaptive graphics quality and existing Android performance safeguards.
+- Keep face, beard, reticle, and material improvements scalable across graphics tiers.
+- Avoid excessive draw calls, transparent overdraw, high-cost real-time effects, and oversized textures.
+- Use efficient geometry/material reuse and instancing where appropriate.
+- Avoid adding heavy post-processing solely for visual polish.
+- Ensure scope reticles remain crisp at low, medium, and high quality settings.
+- Keep memory use and texture resolution appropriate for Android devices.
+- Do not claim a target frame rate without measuring it on the actual device.
+
+PHASE 8 — TESTING AND ACCEPTANCE CRITERIA
+
+Add or update automated tests for the following:
+
+CAM JONES
+- Head geometry has valid bounds and no invalid/NaN vertex data.
+- Eyelid default pose is naturally open and blinking still works.
+- Beard geometry is correctly placed and does not overlap glasses by design.
+- Glasses lenses remain transparent enough to see the eyes.
+- Character rig, expressions, and existing character state remain functional.
+
+HANDGUN MAGAZINES
+- Each handgun uses its correct magazine visual asset and per-weapon attachment metadata.
+- Seated magazine aligns with its visual opening.
+- Removal/insertion animation does not pass through the grip or leave the magazine floating.
+- Magazine and hand transforms remain stable through the animation.
+- Gameplay ammo and loadout state remain unchanged except through existing intended game logic.
+
+MP7A2
+- Dedicated MP7A2 magazine model is used.
+- Generic assault-rifle magazine mesh is not reused.
+- Magazine dimensions and bounds are valid.
+- Magazine visually seats correctly and does not intersect the receiver/grip.
+
+OPTICS
+- Reticle assets render at the expected resolution and remain centered.
+- Each optic uses the correct reticle style and viewing parameters.
+- ADS alignment remains driven by the existing sight-anchor system.
+- Scope view has a larger usable visible area without incorrect camera/optic alignment.
+- Test multiple screen aspect ratios and graphics tiers.
+
+CHARACTER STUDIO
+- Face close-up has no weapon/optic intrusion.
+- Previous weapon/loadout state is restored after leaving face_closeup.
+- All 17 weapons remain selectable.
+- ADS Preview and Fire Preview remain functional.
+
+REPOSITORY AND BUILD
+- Prompt .txt files are no longer served from public/ or copied into dist/.
+- Run the full test suite.
+- Run TypeScript type checking.
+- Run the production build.
+- Check lint if the project has a configured lint command.
+- Check Git diff for accidental unrelated changes, generated junk, duplicate declarations, and broken imports.
+- Verify clean source-control state after commit/push.
+
+VISUAL REVIEW REQUIRED
+Capture and inspect:
+1. Cam face front close-up.
+2. Cam three-quarter close-up.
+3. Cam side profile.
+4. Cam with glasses and clearly visible eyes.
+5. Cam beard and mustache detail.
+6. Each handgun magazine seated and during the existing reload presentation.
+7. MP7A2 full side profile and magazine close-up.
+8. MP7A2 magazine seated in the weapon.
+9. Each optic in first-person ADS.
+10. Magnified scope view with reticle.
+11. Scope view on short-landscape and wide-landscape layouts.
+12. Character Studio face_closeup with weapon/optic hidden.
+
+Do not describe a screenshot as visually verified unless it was actually captured and inspected.
+
+PHASE 9 — FINAL REVIEW AND GITHUB
+
+- Preserve the verified fixes from commit 002b479, including third-person weapon aim, curved magazine geometry, all 17 Character Studio weapons, Fire Preview, ADS Preview, and graphics settings.
+- Do not regress the existing weapon catalog or sight alignment.
+- Review all changed files and summarize the implementation.
+- Run all available checks and report exact results, including failures.
+- Clearly separate automated test results, headless visual checks, and physical Android testing.
+- Physical Android testing must be marked NOT VERIFIED unless performed on a real device.
+- Commit the completed work to the current main branch only if all required checks pass and the working tree is safe.
+- Never force-push.
+- Report the exact new commit SHA and changed-file summary.
+- If any item cannot be completed, explain what remains and why. Do not hide unfinished work behind placeholder controls or claims of completion.
+
+FINAL DELIVERY REPORT
+
+Provide:
+1. Exact baseline commit and final commit SHA.
+2. Summary of Cam likeness improvements.
+3. List of handgun magazine fixes by weapon.
+4. Confirmation of dedicated MP7A2 magazine asset.
+5. Summary of optic viewing-area and reticle improvements.
+6. Character Studio face-closeup fix.
+7. Prompt-file relocation details.
+8. Exact test, type-check, lint, and build results.
+9. Visual captures produced and inspected.
+10. Known limitations and items requiring physical Android testing.
+
+QUALITY STANDARD
+
+The result should look and feel like a serious, high-quality modern military simulator—not a collection of generic procedural placeholders. Prioritize believable anatomy, coherent materials, clean geometry, natural animation presentation, accurate visual identity, and stable first-person optics. Preserve the existing working foundation and improve it systematically.

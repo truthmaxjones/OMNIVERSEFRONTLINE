@@ -15,15 +15,15 @@ export const CAM_ANATOMY = {
   ankleToSoleBottomM: 0.09,
 
   // Grounded masculine cranial & facial proportions matching Cam Jones's portrait
-  // (avoids overly tall egg-shaped cranium; balanced cranial vault, brow, cheekbones & jaw)
-  headHeightM: 0.214,
-  headWidthM: 0.168,
+  // (compact natural cranial vault, broad parietal breadth, strong brow, cheekbones & rounded square jaw)
+  headHeightM: 0.208,
+  headWidthM: 0.172,
   headDepthM: 0.204,
   interpupillaryDistM: 0.064, // realistic 64mm IPD
   eyeYInHeadM: 0.104,
   noseTipYInHeadM: 0.068,
   mouthYInHeadM: 0.039,
-  jawWidthM: 0.136,
+  jawWidthM: 0.144,
 
   // Athletic shoulder-to-waist ratio (~1.44)
   shoulderHalfWidthM: 0.232,
@@ -63,112 +63,133 @@ export function computeStandingSoleBottomY(): number {
 /**
  * Evaluates sculpted anatomical vertex offset for Cam's human head mesh.
  * Input (nx, ny, nz) is unit-sphere direction where +Z is forward (face), +Y is crown, +X is left.
- * Produces natural masculine cranium (non-egg proportions), flattened temples, supraorbital brow,
- * recessed orbital sockets, cheekbones, straight nasal bridge + alar nostrils, defined lips,
- * and strong mandibular jawline & chin.
+ * Produces natural masculine cranium (compact natural dome, zero egg-pinching), sculpted temples,
+ * defined supraorbital brow ridge, recessed orbital sockets, cheekbones, straight nasal bridge +
+ * alar nostrils, defined lips, and a broad athletic mandibular jawline & rounded chin.
  */
 export function sculptCamHeadPoint(nx: number, ny: number, nz: number): { x: number; y: number; z: number } {
-  // Grounded masculine cranial ellipsoid: wider parietal/temporal breadth, compact natural crown height
-  let x = nx * 0.084;
-  let y = ny * 0.107;
-  let z = nz * 0.102;
+  // Balanced masculine cranial ellipsoid: wider parietal/temporal breadth, compact natural crown height
+  let x = nx * 0.086;
+  let y = ny * 0.1035;
+  let z = nz * 0.1025;
 
   const absX = Math.abs(nx);
 
-  // 1. Cranial vault & shaved athletic scalp contour (ny > 0.18)
-  if (ny > 0.18) {
-    const crownT = Math.min(1, (ny - 0.18) / 0.82);
-    // Keep parietal sides full and natural instead of pinching into an egg point
-    const domeFlatten = Math.pow(crownT, 2.1);
-    y -= domeFlatten * 0.0045;
-    x *= 1.0 + Math.sin(crownT * Math.PI) * 0.025 - domeFlatten * 0.02;
+  // 1. Cranial vault & shaved athletic scalp contour (ny > 0.15)
+  if (ny > 0.15) {
+    const crownT = Math.min(1, (ny - 0.15) / 0.85);
+    // Natural adult male parietal fullness + subtle vertex flattening (eliminates tall/pointy egg top)
+    const domeFlatten = Math.pow(crownT, 1.85);
+    y -= domeFlatten * 0.0062;
+    x *= 1.0 + Math.sin(crownT * Math.PI) * 0.042 - Math.pow(crownT, 3.0) * 0.018;
     if (nz < 0) {
-      // Natural occipital fullness in back of skull
-      z -= Math.sin(crownT * Math.PI) * 0.009 * Math.abs(nz);
+      // Natural occipital fullness in back of skull for clean side-profile balance
+      z -= Math.sin(crownT * Math.PI) * 0.0115 * Math.abs(nz);
+    } else {
+      // Smooth athletic forehead slope rather than bulbous protrusion
+      z -= Math.pow(crownT, 1.9) * 0.0045 * nz;
     }
   }
 
   // 2. Cleanly sculpted temporal planes above outer brow
   const templeMask =
     Math.exp(-Math.pow((ny - 0.24) / 0.20, 2)) *
-    Math.exp(-Math.pow((nz - 0.24) / 0.40, 2)) *
-    Math.max(0, absX - 0.50);
-  x -= Math.sign(nx) * templeMask * 0.0095;
+    Math.exp(-Math.pow((nz - 0.22) / 0.38, 2)) *
+    Math.max(0, absX - 0.52);
+  x -= Math.sign(nx) * templeMask * 0.0085;
 
-  // 3. Lower face & strong masculine mandibular jawline (ny < 0.08)
+  // 3. Lower face & broad masculine mandibular jawline (ny < 0.08)
   if (ny < 0.08) {
     const lowT = Math.min(1, (0.08 - ny) / 1.08);
-    // Broad gonial jaw corners tapering cleanly to an athletic square chin
+    // Broad gonial jaw corners and full lower chin width (prevents narrow/pointed V-chin)
     const jawCorner =
-      Math.exp(-Math.pow((ny + 0.42) / 0.24, 2)) *
-      Math.exp(-Math.pow((nz - 0.06) / 0.46, 2));
-    x *= 1.0 - lowT * 0.22 + jawCorner * 0.14;
+      Math.exp(-Math.pow((ny + 0.44) / 0.26, 2)) *
+      Math.exp(-Math.pow((nz - 0.08) / 0.48, 2));
+    const lowerChinBreadth =
+      Math.exp(-Math.pow((ny + 0.72) / 0.22, 2)) *
+      Math.max(0, nz + 0.15);
+    x *= 1.0 - lowT * 0.17 + jawCorner * 0.15 + lowerChinBreadth * 0.07;
 
     // Pull under-occiput smoothly into neck
     if (nz < -0.1) {
-      z += lowT * Math.abs(nz) * 0.034;
+      z += lowT * Math.abs(nz) * 0.036;
     }
-    // Athletic square-rounded chin projection
-    if (nz > 0.3 && ny < -0.5) {
+    // Broad, rounded-square masculine chin projection
+    if (nz > 0.25 && ny < -0.48) {
       const chinMask =
-        Math.exp(-Math.pow(absX / 0.34, 2)) *
-        Math.exp(-Math.pow((ny + 0.78) / 0.22, 2));
-      z += chinMask * 0.015;
-      y -= chinMask * 0.004;
+        Math.exp(-Math.pow(absX / 0.44, 2)) *
+        Math.exp(-Math.pow((ny + 0.78) / 0.23, 2));
+      z += chinMask * 0.0145;
+      y -= chinMask * 0.0025;
     }
   }
 
   // 4. Front facial planes (nz > 0.05)
   if (nz > 0.05) {
-    // Broad flat masculine forehead plane
+    // Broad natural forehead plane
     const forehead =
-      Math.exp(-Math.pow((ny - 0.46) / 0.24, 2)) *
-      Math.exp(-Math.pow(absX / 0.58, 2)) *
+      Math.exp(-Math.pow((ny - 0.45) / 0.24, 2)) *
+      Math.exp(-Math.pow(absX / 0.60, 2)) *
       Math.max(0, nz);
-    z += forehead * 0.0055;
+    z += forehead * 0.0052;
 
     // Defined supraorbital brow ridge (focused masculine brow arch)
     const brow =
       Math.exp(-Math.pow((ny - 0.19) / 0.078, 2)) *
-      Math.exp(-Math.pow(absX / 0.50, 2)) *
+      Math.exp(-Math.pow(absX / 0.52, 2)) *
       Math.max(0, nz);
-    z += brow * 0.0115;
+    z += brow * 0.012;
+
+    // Subtle glabella vertical focus fold between brows
+    const glabella =
+      Math.exp(-Math.pow(absX / 0.065, 2)) *
+      Math.exp(-Math.pow((ny - 0.17) / 0.07, 2)) *
+      Math.max(0, nz - 0.65);
+    z -= glabella * 0.0032;
 
     // Recessed orbital eye sockets (left & right around absX ~ 0.32, ny ~ 0.03)
     const eyeSocket =
       Math.exp(-Math.pow((absX - 0.32) / 0.155, 2)) *
       Math.exp(-Math.pow((ny - 0.03) / 0.105, 2)) *
       Math.max(0, nz);
-    z -= eyeSocket * 0.0165;
+    z -= eyeSocket * 0.017;
 
     // Zygomatic cheekbones (sculptural malar plane below outer eyes)
     const cheekBone =
       Math.exp(-Math.pow((absX - 0.49) / 0.22, 2)) *
       Math.exp(-Math.pow((ny + 0.14) / 0.14, 2)) *
-      Math.max(0, nz - 0.18);
-    z += cheekBone * 0.0125;
-    x += Math.sign(nx) * cheekBone * 0.0075;
+      Math.max(0, nz - 0.16);
+    z += cheekBone * 0.013;
+    x += Math.sign(nx) * cheekBone * 0.008;
 
     // Sculpted straight nasal bridge, tip & alar wings
     const noseBridge =
       Math.exp(-Math.pow(absX / 0.102, 2)) *
       Math.exp(-Math.pow((ny + 0.06) / 0.165, 2)) *
       Math.max(0, nz - 0.55);
-    z += noseBridge * 0.0245;
+    z += noseBridge * 0.025;
 
     const noseTip =
-      Math.exp(-Math.pow(absX / 0.108, 2)) *
-      Math.exp(-Math.pow((ny + 0.23) / 0.082, 2)) *
+      Math.exp(-Math.pow(absX / 0.112, 2)) *
+      Math.exp(-Math.pow((ny + 0.23) / 0.084, 2)) *
       Math.max(0, nz - 0.6);
-    z += noseTip * 0.0235;
-    y -= noseTip * 0.0025;
+    z += noseTip * 0.024;
+    y -= noseTip * 0.0022;
 
     const nostrilWing =
-      Math.exp(-Math.pow((absX - 0.125) / 0.068, 2)) *
-      Math.exp(-Math.pow((ny + 0.26) / 0.058, 2)) *
+      Math.exp(-Math.pow((absX - 0.128) / 0.070, 2)) *
+      Math.exp(-Math.pow((ny + 0.265) / 0.058, 2)) *
       Math.max(0, nz - 0.62);
-    z += nostrilWing * 0.011;
-    x += Math.sign(nx) * nostrilWing * 0.0042;
+    z += nostrilWing * 0.0115;
+    x += Math.sign(nx) * nostrilWing * 0.0046;
+
+    // Subtle nostril under-recesses for close-up anatomical realism
+    const nostrilHole =
+      Math.exp(-Math.pow((absX - 0.085) / 0.042, 2)) *
+      Math.exp(-Math.pow((ny + 0.295) / 0.026, 2)) *
+      Math.max(0, nz - 0.72);
+    z -= nostrilHole * 0.006;
+    y += nostrilHole * 0.002;
 
     // Upper & lower lip contour
     const upperLip =
@@ -191,10 +212,10 @@ export function sculptCamHeadPoint(nx: number, ny: number, nz: number): { x: num
 
     // Mentolabial crease below lower lip
     const chinCrease =
-      Math.exp(-Math.pow(absX / 0.22, 2)) *
+      Math.exp(-Math.pow(absX / 0.24, 2)) *
       Math.exp(-Math.pow((ny + 0.62) / 0.055, 2)) *
       Math.max(0, nz - 0.5);
-    z -= chinCrease * 0.007;
+    z -= chinCrease * 0.0065;
   }
 
   // Offset vertically so head pivot sits cleanly at base of skull/upper neck

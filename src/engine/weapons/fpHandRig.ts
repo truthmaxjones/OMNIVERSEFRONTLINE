@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { WeaponCategory } from '../../types/game';
 import { BuiltWeaponRig } from './weaponBuilder';
 import { createTacticalFabricBundle } from '../materials/heroTextures';
+import {
+  computeMagazineDropOffsetLocal,
+  getMagazinePresentationSpec,
+} from './magazinePresentation';
 
 export type WeaponReloadStyle =
   | 'handgun'
@@ -55,10 +59,11 @@ export function getWeaponReloadInteractionMeta(
   reloadStyle: WeaponReloadStyle
 ): WeaponReloadInteractionMeta {
   if (category === 'handgun') {
+    const magSpec = getMagazinePresentationSpec(weaponId, category);
     return {
-      magGrabOffsetLocal: [0.008, -0.048, -0.008],
+      magGrabOffsetLocal: [0.008, -0.052, -0.012 - Math.sin(magSpec.gripRakeRad) * 0.012],
       actionPointLocal: [0.012, 0.022, -0.024],
-      magDropFollowM: 0.14,
+      magDropFollowM: magSpec.totalDropDistanceM,
       tracksMagDrop: true,
     };
   }
@@ -99,11 +104,12 @@ export function getWeaponReloadInteractionMeta(
     };
   }
   if (weaponId === 'hk_mp7a2') {
-    // MP7 grip-well magazine + rear charging handle
+    // MP7 grip-well elongated PDW magazine + rear charging handle
+    const magSpec = getMagazinePresentationSpec(weaponId, category);
     return {
-      magGrabOffsetLocal: [0.010, -0.056, -0.006],
+      magGrabOffsetLocal: [0.010, -0.068, -0.012],
       actionPointLocal: [0.018, 0.036, -0.068],
-      magDropFollowM: 0.14,
+      magDropFollowM: magSpec.totalDropDistanceM,
       tracksMagDrop: true,
     };
   }
@@ -444,23 +450,26 @@ export class FpHandRig {
         }
       } else {
         // Detachable magazine platforms (Rifles, SMGs, Handguns, RPK, Precision):
-        // Phase 1: move to magAnchor & detach (tracking live magDrop)
-        // Phase 2: fetch fresh magazine from chest rig
-        // Phase 3: seat fresh magazine back into magAnchor
-        // Phase 4: manipulate per-weapon charging handle / bolt release (_vAction) & return to foregrip
-        const followY = reloadMeta.tracksMagDrop ? magDrop * reloadMeta.magDropFollowM : 0;
+        // Track the weapon's exact local magazine extraction offset (angled along grip channel for handguns & MP7A2!)
+        const magSpec = input.weapon.magSpec ?? getMagazinePresentationSpec(input.weaponId, input.category);
+        const [dropLx, dropLy, dropLz] = reloadMeta.tracksMagDrop
+          ? computeMagazineDropOffsetLocal(magSpec, magDrop)
+          : [0, 0, 0];
+        // Transform local extraction delta into fpRoot space using weaponRoot rotation/scale
+        _vDelta.set(dropLx, dropLy, dropLz).applyQuaternion(input.weapon.root.quaternion).multiply(input.weapon.root.scale);
+
         if (p < 0.34) {
           const u = p / 0.34;
           _vReloadL.lerpVectors(_vFore, _vMag, u);
-          _vReloadL.y -= followY * 0.65;
+          _vReloadL.addScaledVector(_vDelta, 0.85);
         } else if (p < 0.56) {
           const u = (p - 0.34) / 0.22;
           const arc = Math.sin(u * Math.PI);
-          _vReloadL.lerpVectors(_vMag, _vPouchL, arc);
+          _vReloadL.copy(_vMag).addScaledVector(_vDelta, 0.92).lerp(_vPouchL, arc);
         } else if (p < 0.76) {
           const u = (p - 0.56) / 0.20;
-          _vReloadL.copy(_vMag);
-          _vReloadL.y -= (1 - u) * 0.055 + followY * 0.35;
+          // Guide fresh magazine smoothly straight back up the angled grip channel without sideways snap
+          _vReloadL.copy(_vMag).addScaledVector(_vDelta, Math.max(0, 1 - u * 0.95));
         } else if (p < 0.90) {
           const u = (p - 0.76) / 0.14;
           _vReloadL.lerpVectors(_vMag, _vAction, u);

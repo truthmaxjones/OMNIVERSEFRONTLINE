@@ -38,6 +38,9 @@ import {
   isFullscreenSupported,
   toggleLandscapeFullscreen,
 } from '../utils/fullscreen';
+import { OpticScopeOverlay } from './OpticScopeOverlay';
+import { ReticleBrightnessLevel } from '../engine/weapons/opticReticles';
+import { TextureQualityTier } from '../engine/materials/heroTextures';
 
 interface GameplayHudProps {
   hud: HudSnapshot;
@@ -48,6 +51,7 @@ interface GameplayHudProps {
   paused: boolean;
   victoryOperation: OperationState | null;
   showPerfDashboard: boolean;
+  qualityTier?: TextureQualityTier;
   onTogglePerfDashboard: () => void;
   onTogglePause: () => void;
   onToggleMute: () => void;
@@ -88,6 +92,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
   paused,
   victoryOperation,
   showPerfDashboard,
+  qualityTier = 'medium',
   onTogglePerfDashboard,
   onTogglePause,
   onToggleMute,
@@ -114,7 +119,22 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
   const [showFieldPanel, setShowFieldPanel] = useState(false);
   const [adsActiveTouch, setAdsActiveTouch] = useState(false);
   const [isFs, setIsFs] = useState(() => isCurrentlyFullscreen());
+  const [reticleBrightness, setReticleBrightness] = useState<ReticleBrightnessLevel>(2);
   const fsSupported = isFullscreenSupported();
+
+  const cycleReticleBrightness = () => {
+    setReticleBrightness((prev) => (((prev + 1) % 4) as ReticleBrightnessLevel));
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'KeyB' && !paused && hud.perspective === 'first_person' && (hud.adsBlend01 ?? 0) > 0.5) {
+        cycleReticleBrightness();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [paused, hud.perspective, hud.adsBlend01]);
 
   const stickOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [stickOffset, setStickOffset] = useState({ x: 0, y: 0 });
@@ -146,8 +166,7 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
 
   const activeSlot = hud.activeSlot ?? loadout.activeSlot;
   const adsBlend = hud.adsBlend01 ?? (hud.aiming ? 1 : 0);
-  const inFirstPersonAds = hud.perspective === 'first_person' && adsBlend > 0.72;
-  const isMagnifiedScopeAds = inFirstPersonAds && (hud.activeSight?.magnification ?? 1) >= 4;
+  const inFirstPersonAds = hud.perspective === 'first_person' && adsBlend > 0.62;
 
   const handleCycleTouchWeapon = () => {
     const slots: Array<'primary' | 'secondary' | 'precision'> = [
@@ -201,15 +220,14 @@ export const GameplayHud: React.FC<GameplayHudProps> = ({
         />
       )}
 
-      {/* Subtle Magnified Optic Peripheral Vignette (Only >=4x Scopes in 1P ADS; 3D reticle stays crisp!) */}
-      {isMagnifiedScopeAds && !paused && !victoryOperation && (
-        <div
-          className="fixed inset-0 pointer-events-none transition-opacity duration-150"
-          aria-hidden="true"
-          style={{
-            background:
-              'radial-gradient(circle at center, rgba(0,0,0,0) 27%, rgba(5,8,10,0.42) 42%, rgba(4,6,8,0.88) 64%, rgba(3,5,7,0.96) 100%)',
-          }}
+      {/* High-Resolution Coordinated First-Person Optic & Magnified Scope Viewing Overlay */}
+      {hud.perspective === 'first_person' && !paused && !victoryOperation && (
+        <OpticScopeOverlay
+          activeSight={hud.activeSight}
+          adsBlend01={adsBlend}
+          qualityTier={qualityTier}
+          brightness={reticleBrightness}
+          onCycleBrightness={cycleReticleBrightness}
         />
       )}
 
