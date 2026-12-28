@@ -358,6 +358,7 @@ export function buildProvingGroundsWorld(
       roughnessMap: terrainTextures.roughnessMap,
     })
   );
+  matLib.registerWeatherMaterial(terrainMat, 0.9, new THREE.Color(0xffffff));
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.receiveShadow = true;
   root.add(terrainMesh);
@@ -367,6 +368,7 @@ export function buildProvingGroundsWorld(
   const baseAsphaltMat = matLib.getMaterial('asphalt') as THREE.MeshStandardMaterial;
   const makeRoadMat = (repX: number, repY: number) => {
     const m = baseAsphaltMat.clone();
+    matLib.registerWeatherMaterial(m, m.roughness, m.color.clone());
     if (m.map) {
       const clonedMap = m.map.clone();
       clonedMap.repeat.set(repX, repY);
